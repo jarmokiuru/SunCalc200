@@ -156,6 +156,135 @@ function estimateDeclination(lat, lon) {
   return Math.round((6.0 + 0.42 * (lon - 21) + 0.30 * (lat - 60)) * 10) / 10;
 }
 
+/* ----------------------------------------------------------- dial chart --- */
+
+const DIAL = { cx: 110, cy: 112, r: 86 };
+
+/**
+ * Polar projection: bearing clockwise from north, radius by zenith distance.
+ * Centre of the dial is straight overhead, the rim is the horizon — so the
+ * sun's plotted distance from the middle reads as "how low it is".
+ */
+function polar(bearing, altitude) {
+  const t = rad(bearing);
+  const rr = DIAL.r * Math.max(0, Math.min(1, (90 - altitude) / 90));
+  return [DIAL.cx + rr * Math.sin(t), DIAL.cy - rr * Math.cos(t)];
+}
+
+const rim = (bearing) => polar(bearing, 0);
+
+function svgEl(name, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+/** Pie slice covering the failing azimuths, PSA ± window. */
+function failWedgePath(psa, windowDeg) {
+  const [x1, y1] = rim(psa - windowDeg);
+  const [x2, y2] = rim(psa + windowDeg);
+  const largeArc = windowDeg * 2 > 180 ? 1 : 0;
+  return `M ${DIAL.cx} ${DIAL.cy} L ${x1} ${y1} `
+       + `A ${DIAL.r} ${DIAL.r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+}
+
+/** The rim arc that is safe to shoot — the complement of the wedge. */
+function safeArcPath(psa, windowDeg) {
+  const [x1, y1] = rim(psa + windowDeg);
+  const [x2, y2] = rim(psa - windowDeg);
+  const sweep = 360 - windowDeg * 2;
+  const largeArc = sweep > 180 ? 1 : 0;
+  return `M ${x1} ${y1} A ${DIAL.r} ${DIAL.r} 0 ${largeArc} 1 ${x2} ${y2}`;
+}
+
+function drawDial(psa, windowDeg, sun, day, lat, lon, tz) {
+  const svg = $('dial');
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  svg.appendChild(svgEl('circle', { class: 'rim', cx: DIAL.cx, cy: DIAL.cy, r: DIAL.r }));
+  svg.appendChild(svgEl('circle', { class: 'rim', cx: DIAL.cx, cy: DIAL.cy, r: DIAL.r / 2 }));
+
+  if (psa !== null) {
+    svg.appendChild(svgEl('path', { class: 'fail', d: failWedgePath(psa, windowDeg) }));
+    svg.appendChild(svgEl('path', { class: 'failEdge', d: failWedgePath(psa, windowDeg) }));
+    svg.appendChild(svgEl('path', { class: 'safe', d: safeArcPath(psa, windowDeg) }));
+  }
+
+  // Compass letters just outside the rim.
+  for (const [label, bearing] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]]) {
+    const t = rad(bearing);
+    const rr = DIAL.r + 12;
+    const el = svgEl('text', {
+      class: 'card',
+      x: DIAL.cx + rr * Math.sin(t),
+      y: DIAL.cy - rr * Math.cos(t) + 3,
+    });
+    el.textContent = label;
+    svg.appendChild(el);
+  }
+
+  // The sun's track across the chosen day, above the horizon only.
+  if (lat !== null && lon !== null) {
+    for (let m = 0; m < 24 * 60; m += 12) {
+      const p = solarPosition(lat, lon, tz, day.getFullYear(), day.getMonth() + 1,
+        day.getDate(), Math.floor(m / 60), m % 60);
+      if (p.altitude < 0) continue;
+      const [x, y] = polar(p.azimuth, p.altitude);
+      svg.appendChild(svgEl('circle', { class: 'track', cx: x, cy: y, r: 1.3 }));
+    }
+  }
+
+  // PSA: a spoke from the centre out to the rim, where the camera looks.
+  if (psa !== null) {
+    const [px, py] = rim(psa);
+    svg.appendChild(svgEl('line', {
+      class: 'psaLine', x1: DIAL.cx, y1: DIAL.cy, x2: px, y2: py,
+    }));
+  }
+
+  // The sun itself.
+  if (sun && sun.altitude >= 0) {
+    const [sx, sy] = polar(sun.azimuth, sun.altitude);
+    svg.appendChild(svgEl('circle', { class: 'sunRing', cx: sx, cy: sy, r: 9 }));
+    svg.appendChild(svgEl('circle', { class: 'sunDot', cx: sx, cy: sy, r: 5.5 }));
+  }
+}
+
+/* -------------------------------------------------------- day timeline --- */
+
+function drawTimeline(spans, when, dayStart, dayEnd) {
+  const bar = $('tlBar');
+  while (bar.firstChild) bar.removeChild(bar.firstChild);
+
+  const [sh, sm] = dayStart.split(':').map(Number);
+  const [eh, em] = dayEnd.split(':').map(Number);
+  const lo = sh * 60 + sm;
+  const hi = eh * 60 + em;
+  const span = Math.max(1, hi - lo);
+  const pct = (mins) => ((mins - lo) / span) * 100;
+
+  for (const [s, e] of spans) {
+    const a = pct(s.getHours() * 60 + s.getMinutes());
+    const b = pct(e.getHours() * 60 + e.getMinutes());
+    const el = document.createElement('div');
+    el.className = 'tlSpan';
+    el.style.left = `${Math.max(0, a)}%`;
+    el.style.width = `${Math.max(0.6, Math.min(100, b) - Math.max(0, a))}%`;
+    bar.appendChild(el);
+  }
+
+  const nowPct = pct(when.getHours() * 60 + when.getMinutes());
+  if (nowPct >= 0 && nowPct <= 100) {
+    const marker = document.createElement('div');
+    marker.className = 'tlNow';
+    marker.style.left = `calc(${nowPct}% - 1px)`;
+    bar.appendChild(marker);
+  }
+
+  $('tlA').textContent = dayStart;
+  $('tlB').textContent = dayEnd;
+}
+
 /* -------------------------------------------------------------- helpers --- */
 
 const hhmm = (d) => d.toTimeString().slice(0, 5);
@@ -180,22 +309,48 @@ const state = {
 
 /* ------------------------------------------------------------- compass --- */
 
+/**
+ * iOS grants motion/orientation access per page load, from a real tap — there
+ * is no way to pre-authorise it, and an app launched from the home screen has
+ * to ask again each time it is opened. Hence a button rather than doing this
+ * automatically on load.
+ */
 async function enableCompass() {
   const DOE = window.DeviceOrientationEvent;
-  if (!DOE) { setNote('This device exposes no compass to the browser.'); return; }
+  if (!DOE) { setNote('This browser exposes no compass.'); return; }
+
+  if (!window.isSecureContext) {
+    setNote('The compass needs HTTPS. Open the https:// address, not http://.');
+    return;
+  }
 
   if (typeof DOE.requestPermission === 'function') {
+    let res;
     try {
-      const res = await DOE.requestPermission();
-      if (res !== 'granted') { setNote('Compass permission denied.'); return; }
+      res = await DOE.requestPermission();
     } catch (err) {
-      setNote('Compass needs HTTPS and a tap to enable. ' + err.message);
+      setNote('Permission request failed — it must come from a tap. ' + err.message);
+      return;
+    }
+    if (res !== 'granted') {
+      setNote('Compass denied. Reopen the app and allow it, or check '
+            + 'Settings → Safari → Prevent Cross-Site Tracking (off).');
       return;
     }
   }
+
   window.addEventListener('deviceorientation', onOrientation, true);
   state.compassOn = true;
-  $('enable').hidden = true;
+  setNote('');
+
+  // If nothing arrives, the listener attached but the sensor is silent.
+  setTimeout(() => {
+    if (state.heading === null) {
+      setNote('No compass data arriving. Move the phone in a figure of eight '
+            + 'to calibrate, or set the PSA by hand in Settings.');
+    }
+  }, 3000);
+
   render();
 }
 
@@ -245,68 +400,69 @@ function currentPsa() {
 }
 
 function render() {
-  const dateStr = $('date').value;
-  const timeStr = $('time').value;
   const windowDeg = state.mode === 'road' ? WINDOW_ROAD : WINDOW_EXT;
+  const dayStart = $('dayStart').value || '05:00';
+  const dayEnd = $('dayEnd').value || '23:00';
 
-  $('heading').textContent = state.heading === null
-    ? '—' : `${state.heading.toFixed(0)}° magnetic`;
+  const [y, mo, d] = $('date').value.split('-').map(Number);
+  const [h, mi] = $('time').value.split(':').map(Number);
+  const when = new Date(y, mo - 1, d, h, mi);
 
   const psa = currentPsa();
-  $('psa').textContent = psa === null ? '—' : `${psa.toFixed(0)}° true`;
   $('lockBtn').textContent = state.psaLocked ? 'Unlock PSA' : 'Lock PSA';
+  $('lockBtn').setAttribute('aria-pressed', String(state.psaLocked));
+  $('enable').hidden = state.compassOn;
+
+  $('psaReadout').textContent = [
+    state.heading === null ? 'Heading —' : `Heading ${state.heading.toFixed(0)}° magnetic`,
+    psa === null ? 'PSA —' : `PSA ${psa.toFixed(0)}° true`,
+    state.psaLocked ? 'locked' : 'following device',
+  ].join(' · ');
 
   const missing = [];
-  if (state.lat === null || state.lon === null) missing.push('location');
-  if (state.declination === null) missing.push('declination');
-  if (psa === null && !missing.includes('declination')) missing.push('heading');
+  if (state.lat === null || state.lon === null) missing.push('a location');
+  if (state.declination === null) missing.push('a declination');
+  if (psa === null && state.declination !== null) missing.push('a compass heading');
+
+  const sun = (state.lat !== null && state.lon !== null)
+    ? solarPosition(state.lat, state.lon, state.tz, y, mo, d, h, mi)
+    : null;
+
+  drawDial(psa, windowDeg, sun, when, state.lat, state.lon, state.tz);
 
   if (missing.length) {
-    showVerdict('—', `Need ${missing.join(' and ')}`, 'idle');
+    setVerdict('—', `Need ${missing.join(' and ')}`, 'idle');
+    drawTimeline([], when, dayStart, dayEnd);
     $('spans').textContent = '';
     return;
   }
 
-  const [y, mo, d] = dateStr.split('-').map(Number);
-  const [h, mi] = timeStr.split(':').map(Number);
-  const when = new Date(y, mo - 1, d, h, mi);
-
   const r = evaluate(state.lat, state.lon, state.tz, when, psa, windowDeg, 0);
   const spans = usableSpans(state.lat, state.lon, state.tz, when, psa, windowDeg, 0,
-    $('dayStart').value || '05:00', $('dayEnd').value || '23:00');
+    dayStart, dayEnd);
 
-  let verdict, detail, cls;
   if (r.status === 'SUN DOWN') {
-    verdict = 'SUN DOWN';
-    detail = `Sun is ${r.altitude.toFixed(1)}° below the horizon — rule N/A`;
-    cls = 'down';
+    setVerdict('SUN DOWN', `Sun ${Math.abs(r.altitude).toFixed(0)}° below the horizon — rule N/A`, 'down');
   } else if (r.status === 'PASS') {
-    verdict = 'OK';
-    detail = `${r.distance.toFixed(0)}° off PSA — outside the ±${windowDeg}° window`;
-    cls = 'ok';
+    setVerdict('OK', `Sun ${r.distance.toFixed(0)}° off PSA, outside the ±${windowDeg}° window`, 'ok');
   } else {
     const shift = nearestUsable(spans, when);
     if (shift) {
-      verdict = `SHIFT to ${hhmm(shift)}`;
-      detail = `${r.distance.toFixed(0)}° off PSA — inside the ±${windowDeg}° window`;
-      cls = 'shift';
+      setVerdict(`SHIFT to ${hhmm(shift)}`,
+        `Sun ${r.distance.toFixed(0)}° off PSA — inside the ±${windowDeg}° window`, 'shift');
     } else {
-      verdict = 'REPLAN';
-      detail = 'No time in the shoot day clears it';
-      cls = 'replan';
+      setVerdict('REPLAN', 'No time in the shoot day clears it', 'replan');
     }
   }
 
-  showVerdict(verdict, detail, cls);
-  $('sun').textContent =
-    `Sun ${r.altitude.toFixed(1)}° alt / ${r.azimuth.toFixed(0)}° az`;
-  $('spans').textContent = `Usable: ${fmtSpans(spans)}`;
+  drawTimeline(spans, when, dayStart, dayEnd);
+  $('spans').textContent = fmtSpans(spans);
 }
 
-function showVerdict(text, detail, cls) {
-  const card = $('verdict');
-  card.textContent = text;
-  card.className = `verdict ${cls}`;
+function setVerdict(text, detail, cls) {
+  const el = $('verdict');
+  el.textContent = text;
+  el.className = cls;
   $('detail').textContent = detail;
 }
 

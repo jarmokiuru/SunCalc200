@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111417">
+<meta name="theme-color" content="#0e1114">
 <title>SunCalc200</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -13,149 +13,145 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
-    --bg: #111417; --panel: #191d21; --line: #2a3036;
-    --fg: #e8ecef; --dim: #9aa4ad;
-    --ok: #3fb950; --shift: #d29922; --replan: #f85149; --down: #6e7681;
+    --bg:#0e1114; --panel:#171b1f; --line:#262c33;
+    --fg:#eef2f5; --dim:#8f9aa4;
+    --ok:#3fb950; --shift:#e3b341; --replan:#f85149; --down:#6e7681;
+    --sun:#ffc933;
   }
   @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #f6f7f8; --panel: #fff; --line: #dfe3e6;
-      --fg: #14181c; --dim: #5b666f;
-    }
+    :root { --bg:#f4f6f7; --panel:#fff; --line:#e0e5e9; --fg:#11161a; --dim:#5c6771; }
   }
-  * { box-sizing: border-box; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body {
-    margin: 0; padding: max(12px, env(safe-area-inset-top)) 12px 24px;
-    background: var(--bg); color: var(--fg);
-    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    -webkit-text-size-adjust: 100%;
+    margin:0; padding:max(10px,env(safe-area-inset-top)) 14px 28px;
+    background:var(--bg); color:var(--fg);
+    font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    -webkit-text-size-adjust:100%;
   }
-  header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
-  h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
-  header span { color: var(--dim); font-size: 13px; }
+  .wrap { max-width:520px; margin:0 auto; }
 
-  .verdict {
-    font-size: clamp(30px, 11vw, 46px); font-weight: 650; letter-spacing: -.02em;
-    padding: 22px 16px; border-radius: 14px; text-align: center;
-    background: var(--panel); border: 1px solid var(--line);
+  /* ---------- verdict ---------- */
+  #verdict {
+    font-size:clamp(34px,12vw,52px); font-weight:700; letter-spacing:-.03em;
+    text-align:center; line-height:1.05; margin:6px 0 2px;
   }
-  .verdict.ok     { color: var(--ok);     border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
-  .verdict.shift  { color: var(--shift);  border-color: color-mix(in srgb, var(--shift) 45%, var(--line)); }
-  .verdict.replan { color: var(--replan); border-color: color-mix(in srgb, var(--replan) 45%, var(--line)); }
-  .verdict.down   { color: var(--down); }
-  .verdict.idle   { color: var(--dim); font-size: 22px; font-weight: 500; }
+  #verdict.ok{color:var(--ok)} #verdict.shift{color:var(--shift)}
+  #verdict.replan{color:var(--replan)} #verdict.down{color:var(--down)}
+  #verdict.idle{color:var(--dim); font-size:22px; font-weight:500}
+  #detail { text-align:center; color:var(--dim); font-size:14px; min-height:20px; }
 
-  #detail, #sun, #spans, #note {
-    text-align: center; color: var(--dim); font-size: 14px; margin-top: 8px;
-  }
-  #spans { color: var(--fg); font-variant-numeric: tabular-nums; }
-  #note:empty { display: none; }
-  #note { color: var(--shift); }
+  /* ---------- dial ---------- */
+  #dial { width:100%; height:auto; display:block; margin:2px 0 10px; }
+  .rim { fill:none; stroke:var(--line); stroke-width:1.2; }
+  .fail { fill:var(--replan); opacity:.16; }
+  .failEdge { fill:none; stroke:var(--replan); stroke-width:1.2; opacity:.55; }
+  .safe { fill:none; stroke:var(--ok); stroke-width:3.5; stroke-linecap:round; }
+  .card { fill:var(--dim); font-size:9px; font-weight:600; text-anchor:middle;
+          font-family:inherit; }
+  .psaLine { stroke:var(--fg); stroke-width:2.5; stroke-linecap:round; }
+  .track { fill:var(--sun); opacity:.30; }
+  .sunDot { fill:var(--sun); }
+  .sunRing { fill:none; stroke:var(--sun); stroke-width:1.5; opacity:.5; }
+  .hint { fill:var(--dim); font-size:8px; text-anchor:middle; font-family:inherit; }
 
-  .readouts {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0;
-  }
-  .readout {
-    background: var(--panel); border: 1px solid var(--line);
-    border-radius: 12px; padding: 12px;
-  }
-  .readout b { display: block; font-size: 11px; text-transform: uppercase;
-               letter-spacing: .08em; color: var(--dim); font-weight: 600; }
-  .readout span { font-size: 20px; font-variant-numeric: tabular-nums; }
+  /* ---------- timeline ---------- */
+  .tl { margin:4px 0 14px; }
+  .tlBar { position:relative; height:26px; border-radius:7px;
+           background:var(--panel); border:1px solid var(--line); overflow:hidden; }
+  .tlSpan { position:absolute; top:0; bottom:0; background:var(--ok); opacity:.75; }
+  .tlNow { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--fg); }
+  .tlLabels { display:flex; justify-content:space-between;
+              color:var(--dim); font-size:11px; margin-top:4px;
+              font-variant-numeric:tabular-nums; }
+  #spans { text-align:center; font-size:13px; color:var(--fg);
+           font-variant-numeric:tabular-nums; margin-top:6px; }
 
-  fieldset {
-    border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
-    margin: 0 0 12px; padding: 12px;
+  /* ---------- controls ---------- */
+  .primary {
+    width:100%; padding:15px; border:none; border-radius:12px;
+    background:var(--fg); color:var(--bg); font:inherit; font-weight:650;
+    margin-bottom:10px;
   }
-  legend { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
-           color: var(--dim); font-weight: 600; padding: 0 6px; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
-  input, select, button {
-    font: inherit; width: 100%; padding: 10px; border-radius: 9px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-bottom:10px; }
+  button.ghost {
+    padding:13px 10px; border-radius:11px; border:1px solid var(--line);
+    background:var(--panel); color:var(--fg); font:inherit; font-weight:600;
   }
-  input:focus, select:focus { outline: 2px solid var(--shift); outline-offset: 1px; }
-  button {
-    background: var(--fg); color: var(--bg); font-weight: 600; border: none;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  button.ghost[aria-pressed="true"] { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  .when { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-bottom:10px; }
+  input,select {
+    font:inherit; width:100%; padding:11px; border-radius:11px;
+    border:1px solid var(--line); background:var(--panel); color:var(--fg);
   }
-  button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
-  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  .stack > * + * { margin-top: 10px; }
-  footer { color: var(--dim); font-size: 12px; text-align: center; margin-top: 18px; }
-  a { color: inherit; }
+  label { display:block; font-size:11px; color:var(--dim); margin:0 0 4px 2px;
+          text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+  details { border:1px solid var(--line); border-radius:12px;
+            background:var(--panel); padding:0 12px; margin-top:4px; }
+  summary { padding:13px 0; font-size:14px; font-weight:600; cursor:pointer;
+            color:var(--dim); list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:" ▾"; }
+  details[open] summary::after { content:" ▴"; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:9px; padding-bottom:12px; }
+  .full { grid-column:1 / -1; }
+  #note { text-align:center; font-size:13px; color:var(--shift); margin:8px 0 0; }
+  #note:empty { display:none; }
+  .foot { text-align:center; color:var(--dim); font-size:11px; margin-top:16px; }
+  a { color:inherit; }
 </style>
 </head>
 <body>
+<div class="wrap">
 
-<header>
-  <h1>SunCalc200</h1>
-  <span>200° rule</span>
-</header>
+  <div id="verdict" class="idle">—</div>
+  <div id="detail"></div>
 
-<div id="verdict" class="verdict idle">—</div>
-<div id="detail"></div>
-<div id="sun"></div>
-<div id="spans"></div>
-<div id="note"></div>
+  <svg id="dial" viewBox="0 0 220 220" role="img" aria-label="Sun position against the PSA window"></svg>
 
-<div class="readouts">
-  <div class="readout"><b>Device heading</b><span id="heading">—</span></div>
-  <div class="readout"><b>PSA</b><span id="psa">—</span></div>
-</div>
-
-<div class="stack">
-  <button id="enable">Enable compass</button>
-  <div class="buttons">
-    <button id="locateBtn" class="secondary">Use my location</button>
-    <button id="lockBtn" class="secondary">Lock PSA</button>
+  <div class="tl">
+    <div class="tlBar" id="tlBar"></div>
+    <div class="tlLabels"><span id="tlA">05:00</span><span id="tlB">23:00</span></div>
+    <div id="spans"></div>
   </div>
-</div>
 
-<fieldset>
-  <legend>When</legend>
-  <div class="row">
-    <div><label for="date">Shoot date</label><input type="date" id="date"></div>
+  <button class="primary" id="enable">Enable compass</button>
+
+  <div class="duo">
+    <button class="ghost" id="locateBtn">Locate me</button>
+    <button class="ghost" id="lockBtn" aria-pressed="false">Lock PSA</button>
+  </div>
+
+  <div class="when">
+    <div><label for="date">Date</label><input type="date" id="date"></div>
     <div><label for="time">Time</label><input type="time" id="time"></div>
   </div>
-  <div class="row" style="margin-top:10px">
-    <div><label for="dayStart">Day start</label><input type="time" id="dayStart" value="05:00"></div>
-    <div><label for="dayEnd">Day end</label><input type="time" id="dayEnd" value="23:00"></div>
-  </div>
-</fieldset>
 
-<fieldset>
-  <legend>Where</legend>
-  <div class="row">
-    <div><label for="lat">Latitude</label><input type="number" step="any" id="lat" inputmode="decimal"></div>
-    <div><label for="lon">Longitude</label><input type="number" step="any" id="lon" inputmode="decimal"></div>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <div><label for="tz">UTC offset</label><input type="number" step="any" id="tz" inputmode="decimal"></div>
-    <div><label for="mode">Mode</label>
-      <select id="mode"><option value="ext">EXT ±100°</option><option value="road">Driving ±20°</option></select>
+  <div id="note"></div>
+
+  <details>
+    <summary>Settings</summary>
+    <div class="grid2">
+      <div><label for="lat">Latitude</label><input type="number" step="any" id="lat" inputmode="decimal"></div>
+      <div><label for="lon">Longitude</label><input type="number" step="any" id="lon" inputmode="decimal"></div>
+      <div><label for="tz">UTC offset</label><input type="number" step="any" id="tz" inputmode="decimal"></div>
+      <div><label for="mode">Mode</label>
+        <select id="mode"><option value="ext">EXT ±100°</option><option value="road">Driving ±20°</option></select></div>
+      <div><label for="dayStart">Day start</label><input type="time" id="dayStart" value="05:00"></div>
+      <div><label for="dayEnd">Day end</label><input type="time" id="dayEnd" value="23:00"></div>
+      <div class="full">
+        <label for="dec">Declination (° east) — required, never guessed</label>
+        <input type="number" step="any" id="dec" inputmode="decimal" placeholder="e.g. 10.5">
+      </div>
+      <div><button class="ghost" id="estBtn" type="button">Estimate</button></div>
+      <div><a href="https://www.ncei.noaa.gov/products/magnetic-declination"
+              target="_blank" rel="noopener"><button class="ghost" type="button"
+              style="width:100%">NOAA</button></a></div>
+      <div class="full" id="psaReadout" style="color:var(--dim);font-size:12px"></div>
     </div>
-  </div>
-</fieldset>
+  </details>
 
-<fieldset>
-  <legend>Declination</legend>
-  <label for="dec">
-    Degrees east-positive. iOS reports <em>magnetic</em> heading, so this is
-    required — it is never guessed.
-  </label>
-  <input type="number" step="any" id="dec" inputmode="decimal" placeholder="e.g. 10.5">
-  <div class="buttons">
-    <button id="estBtn" class="secondary">Estimate for here</button>
-    <a href="https://www.ncei.noaa.gov/products/magnetic-declination"
-       target="_blank" rel="noopener"><button class="secondary" type="button">Look up at NOAA</button></a>
-  </div>
-</fieldset>
-
-<footer>
-  Sun inside PSA ±100° fails (front-lit). Works offline once loaded.
-</footer>
+  <p class="foot">Sun inside PSA ±100° is front-lit and fails. Works offline.</p>
+</div>
 
 <script src="app.js"></script>
 </body>

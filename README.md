@@ -77,11 +77,31 @@ An installable web app (PWA) in `web/`. It does **not** use OCR: on the device
 the phone already knows its GPS and compass heading, so you point the phone
 where the camera will point and read the verdict. Artemis is not in the loop.
 
-- Live heading and location from the device
+- Verdict in one word: `OK` / `SHIFT to HH:MM` / `REPLAN` / `SUN DOWN`
+- A sun chart underneath it — centre is overhead, rim is the horizon. The red
+  wedge is the failing ±100° around your PSA, the green arc is what is left,
+  the white spoke is where the camera looks, and the dotted trail is the sun's
+  path across the day. Sun dot inside the red = front-lit.
+- A day bar showing the usable spans in green with a marker at the chosen time
 - **Lock PSA** freezes the current bearing so you can put the phone down
-- Verdict card: `OK` / `SHIFT to HH:MM` / `REPLAN` / `SUN DOWN`
-- The day's usable spans, same as `--spans`
+- Everything else folded into Settings
 - Works offline once loaded — a service worker caches everything
+
+### Enabling the compass
+
+iOS grants orientation access **per page load, from a real tap** — it cannot be
+pre-authorised, and an app opened from the home screen has to ask again each
+time. That is why there is an "Enable compass" button rather than it starting
+by itself: tap it, then allow. Requirements:
+
+- **HTTPS.** The button reports this rather than failing silently.
+- If the prompt never appears, try Settings → Safari → **Prevent Cross-Site
+  Tracking** off, which is known to block the request on some iOS versions.
+- If permission is granted but no heading arrives, move the phone in a figure
+  of eight to calibrate the magnetometer. The app says so after 3 seconds.
+
+You can skip the compass entirely: set a PSA by hand in Settings and everything
+else still works.
 
 ### Hosting it
 
