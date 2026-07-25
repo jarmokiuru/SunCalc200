@@ -71,6 +71,46 @@ falls back to EXIF and flags, and `--no-banner` skips OCR explicitly.
 pip install Pillow && apt-get install tesseract-ocr
 ```
 
+## On the phone — `web/`
+
+An installable web app (PWA) in `web/`. It does **not** use OCR: on the device
+the phone already knows its GPS and compass heading, so you point the phone
+where the camera will point and read the verdict. Artemis is not in the loop.
+
+- Live heading and location from the device
+- **Lock PSA** freezes the current bearing so you can put the phone down
+- Verdict card: `OK` / `SHIFT to HH:MM` / `REPLAN` / `SUN DOWN`
+- The day's usable spans, same as `--spans`
+- Works offline once loaded — a service worker caches everything
+
+### Hosting it
+
+Any HTTPS static host. Geolocation and the compass both require HTTPS; neither
+works over plain HTTP except on `localhost`. GitHub Pages is enough:
+
+```
+Settings → Pages → Deploy from a branch → /web
+```
+
+Then open it on the phone and use **Add to Home Screen**. On iOS the compass
+needs a tap to grant permission — that is the "Enable compass" button.
+
+### Declination on the phone
+
+iOS Safari exposes `webkitCompassHeading`, which is **magnetic** north — native
+apps get true heading from CoreLocation, but the web does not. So the app
+requires a declination before it will give a verdict, matching the CLI's
+refusal to guess. "Estimate for here" fills a rough Northern Europe figure,
+good to a couple of degrees; verify at NOAA for anything that matters.
+
+### Keeping the two in step
+
+`web/app.js` re-implements `solar.py` in JavaScript. `tests/test_js_port.py`
+runs both and asserts they agree to a thousandth of a degree across seven
+cases — including the southern hemisphere, the equator at equinox, and
+Svalbard under midnight sun — plus an exact match on usable spans. If you
+change one, that test tells you when the other has drifted.
+
 ## Location register
 
 Plain JSON, meant to live in the production folder. See
@@ -136,12 +176,21 @@ this repo adds sits in `rule.py` on top of that unchanged core.
 
 ## Open question
 
-**Is the banner bearing magnetic or true?** Artemis prints no M/T reference, so
-the tool assumes magnetic — what a phone compass reports — and requires a
-`declination` before it will produce a verdict. If Artemis is in fact applying
-declination itself, every result is currently off by that amount, in the same
-direction, for every frame. Settling this needs one frame shot on a known
-bearing. Until then `--declination 0` is the way to treat the banner as true.
+**Is the banner bearing magnetic or true?** Artemis prints no M/T reference.
+The tool currently assumes magnetic and requires a `declination` before it will
+produce a verdict — but the evidence leans the other way. iOS `CoreLocation`
+gives an app both `magneticHeading` and `trueHeading`, and `trueHeading`
+resolves whenever location services are on. Artemis plainly has location; it
+prints your coordinates in the footer. So it is probably printing **true**
+heading, which would make `--declination 0` correct for banner-derived PSAs.
+
+This matters: if the assumption is wrong, every verdict is off by ~10° in the
+same direction on every frame, which flips answers at the edge of the window.
+Settling it takes one frame shot along a known bearing — a straight road you
+can check on a map — comparing what Artemis prints against true.
+
+Note this is a question about the *banner* only. The PWA's live compass is
+unambiguously magnetic, and always needs a declination.
 
 ## Not done yet
 
@@ -158,8 +207,9 @@ bearing. Until then `--declination 0` is the way to treat the banner as true.
 python3 -m unittest discover -s tests
 ```
 
-33 tests. The solar model is checked against known geometry (peak altitude due
+35 tests. The solar model is checked against known geometry (peak altitude due
 south, midsummer altitude at 61.5°N ≈ 51.9°), the EXIF parser against
 hand-assembled JPEG bytes, the banner parser against OCR output captured from
 real exports, and every reported span is re-verified minute-by-
-minute to contain no failing or dark time.
+minute to contain no failing or dark time. The JavaScript port is cross-checked
+against the Python on every run.
