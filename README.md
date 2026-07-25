@@ -24,31 +24,50 @@ python3 -m suncalc200.cli --help
 
 ## The metadata situation — read this first
 
-Artemis can write GPS, compass heading, tilt, focal length and timestamp into
-EXIF when you save a frame — but **it is a setting, and it is not on by
-default.** A saved frame is a composite Artemis renders itself (banner, notes
-box, footer), so it carries only what the app deliberately writes. A frame
-saved with metadata off reports:
+**Artemis writes nothing to EXIF. Everything is in the pixels.**
+
+This was verified against two real exports, one saved with the project/metadata
+setting on and one with it off. Their EXIF was structurally identical and
+empty in both cases — 6 IFD0 entries, no GPS IFD, no timestamp, no make or
+model. The setting changes what Artemis *draws*, not what it *embeds*.
+
+So the burned-in banner is the primary source, and `banner.py` reads it:
 
 ```
-IMG_0001.jpeg — NEEDS INPUT: no GPS (...); no PSA (...)
-    (this file carries no EXIF at all — check the Artemis metadata setting
-     and iOS Location Services, or use a location register)
+top bar   Alexa Mini 2.8K 4:3 - 1.33:1 | 3° (U) 152° (SE) | Anamorphic/i 2x
+footer    Example Production / Sc. 1 / Shot 12 of 96
+          Example Road 1, Somewhere, 00100
+          Lat: 60,1699  Lon: 24,9384  ///example.words.here
+          Taken on: 25. Jul 2026 at 11.50
 ```
 
-Three things to get right, in order:
+With the metadata setting on, that is everything the tool needs — position,
+bearing, timestamp, and a scene/shot label — with no typing at all:
 
-1. **Turn the metadata setting on in Artemis** — cogs icon on the bottom
-   toolbar, which controls inclusion of GPS, compass, camera and lens info.
-2. **Grant iOS Location Services** — Settings → Privacy → Location Services →
-   Artemis → While Using. The in-app toggle cannot produce GPS *or* heading
-   without it; iOS gates the magnetometer behind the same permission.
-3. **Move files off the device intact** — AirDrop, cable, or Files. Chat apps
-   and anything that re-encodes will strip whatever Artemis did write.
+```
+$ suncalc200 IMG_0002.JPG --date 2026-08-12 --tz 3 --declination 10.5 \
+      --time 14:15 --spans --verbose
+IMG_0002.JPG [Sc. 1 / shot 12 of 96] — SHIFT to 18:16
+    PSA 162° via banner heading — magnetic 152° + +10.5° declination
+    usable: 05:25–05:48, 18:16–21:18
+```
 
-Failing all that, keep a **location register** (below). GPS and PSA are
-properties of the *location*, not the frame; once recorded they work for every
-setup there regardless of what the files carry.
+Turn it on with the **cogs icon on the bottom toolbar** in Artemis. Frames
+saved with it off still yield a bearing and a timestamp from the top bar, but
+no coordinates — supply those with `--lat/--lon` or a location register.
+
+The EXIF reader in `exif.py` is kept because it costs nothing and would pick up
+a future Artemis version, or frames from another viewfinder app, that do embed
+tags. It has never yet fired on real Artemis output.
+
+### Requirements for banner reading
+
+Pillow and the `tesseract` binary. Both are optional — without them the tool
+falls back to EXIF and flags, and `--no-banner` skips OCR explicitly.
+
+```
+pip install Pillow && apt-get install tesseract-ocr
+```
 
 The burned-in banner along the top of the frame — `14° (U) 305° (NW)` — always
 survives, because it is pixels. Reading it is not implemented yet; see
@@ -114,12 +133,17 @@ answers cannot disagree about geometry.
 It is a copy, not a link. If the skill's script changes, re-copy it. Everything
 this repo adds sits in `rule.py` on top of that unchanged core.
 
+## Open question
+
+**Is the banner bearing magnetic or true?** Artemis prints no M/T reference, so
+the tool assumes magnetic — what a phone compass reports — and requires a
+`declination` before it will produce a verdict. If Artemis is in fact applying
+declination itself, every result is currently off by that amount, in the same
+direction, for every frame. Settling this needs one frame shot on a known
+bearing. Until then `--declination 0` is the way to treat the banner as true.
+
 ## Not done yet
 
-- **Banner OCR.** Bearing, tilt, focal length, camera, format and timestamp are
-  all burned into the frame in fixed positions against high-contrast bars. That
-  is the robust path for stripped files — GPS is the one thing the banner never
-  contains.
 - **Schedule cross-check.** The skill requires a `SHIFT` to be checked against
   the day's other locked commitments before it is handed over. This tool only
   knows sun geometry; it will suggest 15:10 without knowing 2nd unit has the
@@ -133,7 +157,8 @@ this repo adds sits in `rule.py` on top of that unchanged core.
 python3 -m unittest discover -s tests
 ```
 
-19 tests. The solar model is checked against known geometry (peak altitude due
+33 tests. The solar model is checked against known geometry (peak altitude due
 south, midsummer altitude at 61.5°N ≈ 51.9°), the EXIF parser against
-hand-assembled JPEG bytes, and every reported span is re-verified minute-by-
+hand-assembled JPEG bytes, the banner parser against OCR output captured from
+real exports, and every reported span is re-verified minute-by-
 minute to contain no failing or dark time.

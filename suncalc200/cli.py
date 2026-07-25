@@ -16,6 +16,8 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
+from .banner import Banner, BannerError, read_banner
+from .banner import available as banner_available
 from .exif import ExifError, ArtemisFrame, read_frame
 from .locations import Location, LocationRegister
 from .rule import (
@@ -43,12 +45,17 @@ def collect_frames(paths: list[str]) -> list[Path]:
     return found
 
 
-def resolve(frame: ArtemisFrame, loc: Location | None, args) -> tuple[dict, list[str]]:
+def resolve(frame: ArtemisFrame, banner: Banner | None, loc: Location | None,
+            args) -> tuple[dict, list[str]]:
     """
-    Merge frame EXIF, the location register and CLI flags into one input set.
+    Merge the banner, EXIF, the location register and CLI flags into one input set.
 
-    Precedence, most explicit first: CLI flag > location register > EXIF.
-    Returns (fields, problems); problems is empty when the frame is checkable.
+    Precedence, most explicit first:
+        CLI flag > location register > burned-in banner > EXIF.
+
+    The banner outranks EXIF because Artemis writes everything into pixels and
+    nothing into EXIF -- see banner.py. Returns (fields, problems); problems is
+    empty when the frame is checkable.
     """
     problems: list[str] = []
     notes: list[str] = []
@@ -56,11 +63,14 @@ def resolve(frame: ArtemisFrame, loc: Location | None, args) -> tuple[dict, list
     lat = args.lat if args.lat is not None else (loc.lat if loc else None)
     lon = args.lon if args.lon is not None else (loc.lon if loc else None)
     if lat is None or lon is None:
-        if frame.has_position:
+        if banner is not None and banner.has_position:
+            lat, lon = banner.lat, banner.lon
+            notes.append("GPS from banner")
+        elif frame.has_position:
             lat, lon = frame.lat, frame.lon
             notes.append("GPS from EXIF")
         else:
-            problems.append("no GPS (not in EXIF, no --lat/--lon, no location match)")
+            problems.append("no GPS (not in banner or EXIF, no --lat/--lon, no location match)")
 
     tz = args.tz if args.tz is not None else (loc.tz if loc else None)
     if tz is None:
@@ -75,6 +85,16 @@ def resolve(frame: ArtemisFrame, loc: Location | None, args) -> tuple[dict, list
         psa, psa_source = args.psa % 360, "--psa flag"
     elif loc is not None and loc.psa is not None:
         psa, psa_source = loc.psa % 360, f"location register ({loc.name})"
+    elif banner is not None and banner.has_bearing:
+        # The banner prints no M/T reference, so treat it as magnetic unless
+        # told otherwise -- that is what a phone compass reports.
+        psa, note = to_true_north(banner.bearing, "M", declination)
+        psa_source = f"banner heading — {note}"
+        if declination is None:
+            problems.append(
+                "banner heading has no declination applied "
+                "(--declination, or 'declination' in the location register)"
+            )
     elif frame.has_bearing:
         psa, note = to_true_north(frame.bearing, frame.bearing_ref, declination)
         psa_source = f"EXIF heading — {note}"
@@ -85,7 +105,7 @@ def resolve(frame: ArtemisFrame, loc: Location | None, args) -> tuple[dict, list
             )
     else:
         psa = None
-        problems.append("no PSA (not in EXIF, no --psa, none in the location register)")
+        problems.append("no PSA (not in banner or EXIF, no --psa, none in the location register)")
 
     fields = {
         "lat": lat, "lon": lon, "tz": tz, "psa": psa,
@@ -123,6 +143,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-altitude", type=float, default=0.0,
                    help="sun altitude below which the rule is reported N/A (default 0)")
     p.add_argument("--verbose", action="store_true", help="show PSA provenance per frame")
+    p.add_argument("--no-banner", action="store_true",
+                   help="skip OCR of the burned-in banner (EXIF and flags only)")
     return p
 
 
@@ -170,23 +192,39 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = 1
             continue
 
-        loc = register.get(args.location or None)
-        if loc is None and frame.has_position:
-            loc = register.nearest(frame.lat, frame.lon)
+        banner = None
+        if not args.no_banner:
+            try:
+                banner = read_banner(str(path))
+            except BannerError as exc:
+                print(f"    (banner unreadable: {exc})", file=sys.stderr)
+            except Exception as exc:  # OCR is best-effort, never fatal
+                print(f"    (banner read failed on {path.name}: {exc})", file=sys.stderr)
 
-        fields, problems = resolve(frame, loc, args)
+        pos = (banner.lat, banner.lon) if banner and banner.has_position else (
+            (frame.lat, frame.lon) if frame.has_position else (None, None)
+        )
+        loc = register.get(args.location or None)
+        if loc is None and pos[0] is not None:
+            loc = register.nearest(pos[0], pos[1])
+
+        fields, problems = resolve(frame, banner, loc, args)
         if problems:
             print(f"{path.name} — NEEDS INPUT: {'; '.join(problems)}")
-            if frame.is_bare:
-                print("    (this file carries no EXIF at all — check the Artemis "
-                      "metadata setting and iOS Location Services, or use a "
-                      "location register)")
+            if frame.is_bare and (banner is None or not banner.has_position):
+                print("    (no data recovered from EXIF or the banner — check the "
+                      "Artemis metadata setting, or use a location register)")
             exit_code = 1
             continue
 
-        label = f"{path.name}"
-        if loc is not None:
+        label = path.name
+        if banner is not None and banner.label():
+            label = f"{path.name} [{banner.label()}]"
+        elif loc is not None:
             label = f"{path.name} [{loc.name}]"
+
+        for warning in (banner.warnings if banner else ()):
+            print(f"    ! {warning}", file=sys.stderr)
 
         if scheduled is not None:
             verdict = check(
