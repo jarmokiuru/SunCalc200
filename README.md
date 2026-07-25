@@ -24,23 +24,31 @@ python3 -m suncalc200.cli --help
 
 ## The metadata situation — read this first
 
-Artemis writes GPS, compass heading, tilt, focal length and timestamp into EXIF
-when you save a frame. **That metadata is routinely gone by the time the file
-reaches a laptop.** Messaging apps, the iOS share sheet, and anything that
-re-encodes or downscales the JPEG strip it. A stripped frame reports:
+Artemis can write GPS, compass heading, tilt, focal length and timestamp into
+EXIF when you save a frame — but **it is a setting, and it is not on by
+default.** A saved frame is a composite Artemis renders itself (banner, notes
+box, footer), so it carries only what the app deliberately writes. A frame
+saved with metadata off reports:
 
 ```
 IMG_0001.jpeg — NEEDS INPUT: no GPS (...); no PSA (...)
-    (this file carries no EXIF at all — likely stripped in transit; use the
-     original off the device, or a location register)
+    (this file carries no EXIF at all — check the Artemis metadata setting
+     and iOS Location Services, or use a location register)
 ```
 
-Two ways to avoid it:
+Three things to get right, in order:
 
-1. **Move originals by AirDrop, cable, or Files** — not through a chat app.
-2. **Keep a location register** (below). GPS and PSA are properties of the
-   *location*, not the frame; once recorded they work for every setup there,
-   stripped metadata or not.
+1. **Turn the metadata setting on in Artemis** — cogs icon on the bottom
+   toolbar, which controls inclusion of GPS, compass, camera and lens info.
+2. **Grant iOS Location Services** — Settings → Privacy → Location Services →
+   Artemis → While Using. The in-app toggle cannot produce GPS *or* heading
+   without it; iOS gates the magnetometer behind the same permission.
+3. **Move files off the device intact** — AirDrop, cable, or Files. Chat apps
+   and anything that re-encodes will strip whatever Artemis did write.
+
+Failing all that, keep a **location register** (below). GPS and PSA are
+properties of the *location*, not the frame; once recorded they work for every
+setup there regardless of what the files carry.
 
 The burned-in banner along the top of the frame — `14° (U) 305° (NW)` — always
 survives, because it is pixels. Reading it is not implemented yet; see

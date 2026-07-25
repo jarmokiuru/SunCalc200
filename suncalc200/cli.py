@@ -178,8 +178,9 @@ def main(argv: list[str] | None = None) -> int:
         if problems:
             print(f"{path.name} — NEEDS INPUT: {'; '.join(problems)}")
             if frame.is_bare:
-                print("    (this file carries no EXIF at all — likely stripped in "
-                      "transit; use the original off the device, or a location register)")
+                print("    (this file carries no EXIF at all — check the Artemis "
+                      "metadata setting and iOS Location Services, or use a "
+                      "location register)")
             exit_code = 1
             continue
 
