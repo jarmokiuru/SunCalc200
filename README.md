@@ -218,7 +218,7 @@ python3 -m unittest discover -s tests
 ```
 
 35 tests. The solar model is checked against known geometry (peak altitude due
-south, midsummer altitude at 61.5°N ≈ 51.9°), the EXIF parser against
+south, midsummer altitude at 60.17°N ≈ 53.3°), the EXIF parser against
 hand-assembled JPEG bytes, the banner parser against OCR output captured from
 real exports, and every reported span is re-verified minute-by-
 minute to contain no failing or dark time. The JavaScript port is cross-checked

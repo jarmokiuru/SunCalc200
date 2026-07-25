@@ -25,7 +25,7 @@ NODE = shutil.which("node")
 
 # lat, lon, tz, Y, M, D, h, m
 CASES = [
-    (60.1699, 24.9384, 3, 2026, 7, 25, 11, 50),   # the real Artemis frame
+    (60.1699, 24.9384, 3, 2026, 7, 25, 11, 50),   # northern Europe, summer midday
     (60.1699, 24.9384, 3, 2026, 8, 12, 14, 15),
     (60.1699, 24.9384, 2, 2026, 12, 21, 3, 0),    # sun well below horizon
     (60.1699, 24.9384, 3, 2026, 6, 21, 12, 0),    # midsummer noon

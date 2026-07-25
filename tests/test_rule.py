@@ -44,8 +44,8 @@ class TestSolarModel(unittest.TestCase):
                 best_alt, best_az = alt, az
         # Northern hemisphere: peak altitude sits within a degree of due south.
         self.assertAlmostEqual(best_az, 180.0, delta=1.0)
-        # Midsummer at 61.5N: peak altitude approx 90 - 61.5 + 23.44 = 51.9
-        self.assertAlmostEqual(best_alt, 51.9, delta=0.5)
+        # Midsummer at 60.17N: peak altitude approx 90 - 60.17 + 23.44 = 53.3
+        self.assertAlmostEqual(best_alt, 53.3, delta=0.5)
 
     def test_sun_is_below_horizon_at_midwinter_midnight(self):
         alt, _ = solar_position(LAT, LON, 2, 2026, 12, 21, 0, 0)
@@ -107,11 +107,15 @@ class TestUsableSpans(unittest.TestCase):
         for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
             self.assertLess(e1, s2)
 
-    def test_psa_facing_north_is_usable_all_day(self):
+    def test_psa_facing_north_is_usable_through_the_middle_of_the_day(self):
+        # With the sun in the south and the camera facing north, the whole
+        # middle of the day clears. The edges do not: by 09:00 the sun is only
+        # 99 deg off a north PSA, just inside the +/-100 window.
         spans = usable_spans(LAT, LON, TZ, date(2026, 6, 21), psa=0.0,
-                             day_start="09:00", day_end="17:00")
+                             day_start="10:00", day_end="16:00")
         self.assertEqual(len(spans), 1)
-        self.assertEqual(spans[0][0].strftime("%H:%M"), "09:00")
+        self.assertEqual(spans[0][0].strftime("%H:%M"), "10:00")
+        self.assertEqual(spans[0][1].strftime("%H:%M"), "16:00")
 
 
 if __name__ == "__main__":
