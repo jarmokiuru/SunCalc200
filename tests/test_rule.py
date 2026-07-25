@@ -1,0 +1,118 @@
+"""200-degree rule, true-north conversion, and usable-span tests."""
+
+import sys
+import unittest
+from datetime import date, datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from suncalc200.rule import check, to_true_north, usable_spans  # noqa: E402
+from suncalc200.solar import solar_position  # noqa: E402
+
+# Helsinki, Finland. tz 3 = EEST.
+LAT, LON, TZ = 60.1699, 24.9384, 3
+
+
+class TestTrueNorth(unittest.TestCase):
+    def test_true_reference_is_left_alone(self):
+        bearing, note = to_true_north(305.0, "T", 10.5)
+        self.assertAlmostEqual(bearing, 305.0)
+        self.assertIn("true north", note)
+
+    def test_magnetic_gets_declination_applied(self):
+        bearing, note = to_true_north(305.0, "M", 10.5)
+        self.assertAlmostEqual(bearing, 315.5)
+        self.assertIn("declination", note)
+
+    def test_magnetic_without_declination_is_flagged_not_guessed(self):
+        bearing, note = to_true_north(305.0, "M", None)
+        self.assertAlmostEqual(bearing, 305.0)
+        self.assertIn("MAGNETIC", note)
+
+    def test_wraps_past_north(self):
+        bearing, _ = to_true_north(355.0, "M", 10.0)
+        self.assertAlmostEqual(bearing, 5.0)
+
+
+class TestSolarModel(unittest.TestCase):
+    def test_sun_is_due_south_and_highest_near_local_solar_noon(self):
+        best_alt, best_az = -90, None
+        for minute in range(10 * 60, 15 * 60):
+            alt, az = solar_position(LAT, LON, TZ, 2026, 6, 21, minute // 60, minute % 60)
+            if alt > best_alt:
+                best_alt, best_az = alt, az
+        # Northern hemisphere: peak altitude sits within a degree of due south.
+        self.assertAlmostEqual(best_az, 180.0, delta=1.0)
+        # Midsummer at 61.5N: peak altitude approx 90 - 61.5 + 23.44 = 51.9
+        self.assertAlmostEqual(best_alt, 51.9, delta=0.5)
+
+    def test_sun_is_below_horizon_at_midwinter_midnight(self):
+        alt, _ = solar_position(LAT, LON, 2, 2026, 12, 21, 0, 0)
+        self.assertLess(alt, 0)
+
+
+class TestRuleEvaluation(unittest.TestCase):
+    def test_sun_inside_window_fails(self):
+        # Midday sun is due south; a PSA pointing south is front-lit.
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0)
+        self.assertEqual(v.status, "FAIL")
+
+    def test_sun_outside_window_passes(self):
+        # PSA due north with the sun due south is the safest possible case.
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0)
+        self.assertEqual(v.status, "PASS")
+        self.assertEqual(v.action, "OK")
+        self.assertIn("OK", v.compact())
+
+    def test_night_reports_sun_down_not_a_verdict(self):
+        v = check(LAT, LON, TZ, datetime(2026, 12, 21, 1, 30), psa=180.0)
+        self.assertEqual(v.action, "SUN DOWN")
+        self.assertIn("SUN DOWN", v.compact())
+        self.assertLess(v.altitude, 0)
+
+    def test_fail_offers_a_shift_inside_the_shoot_day(self):
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
+                  day_start="05:00", day_end="23:00")
+        self.assertEqual(v.action, "SHIFT")
+        self.assertIsNotNone(v.shift_to)
+        # The suggested time must itself pass.
+        again = check(LAT, LON, TZ, v.shift_to, psa=180.0)
+        self.assertEqual(again.status, "PASS")
+
+    def test_narrow_shoot_day_with_no_passing_time_is_replan(self):
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
+                  day_start="12:30", day_end="13:30")
+        self.assertEqual(v.action, "REPLAN")
+        self.assertIn("REPLAN", v.compact())
+
+    def test_psa_source_is_carried_through(self):
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0,
+                  psa_source="handheld compass")
+        self.assertEqual(v.psa_source, "handheld compass")
+
+
+class TestUsableSpans(unittest.TestCase):
+    def test_spans_never_include_a_failing_or_dark_minute(self):
+        spans = usable_spans(LAT, LON, TZ, date(2026, 8, 12), psa=180.0)
+        self.assertTrue(spans)
+        for start, end in spans:
+            for moment in (start, end):
+                v = check(LAT, LON, TZ, moment, psa=180.0)
+                self.assertEqual(v.status, "PASS", f"{moment} should pass")
+                self.assertGreaterEqual(v.altitude, 0.0)
+
+    def test_spans_are_ordered_and_disjoint(self):
+        spans = usable_spans(LAT, LON, TZ, date(2026, 8, 12), psa=180.0)
+        for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
+            self.assertLess(e1, s2)
+
+    def test_psa_facing_north_is_usable_all_day(self):
+        spans = usable_spans(LAT, LON, TZ, date(2026, 6, 21), psa=0.0,
+                             day_start="09:00", day_end="17:00")
+        self.assertEqual(len(spans), 1)
+        self.assertEqual(spans[0][0].strftime("%H:%M"), "09:00")
+
+
+if __name__ == "__main__":
+    unittest.main()

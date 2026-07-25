@@ -1,0 +1,19 @@
+{
+  "Location A": {
+    "lat": 60.1699,
+    "lon": 24.9384,
+    "tz": 3,
+    "declination": 10.5,
+    "psa": 305,
+    "day_start": "07:00",
+    "day_end": "21:00",
+    "note": "PSA measured with handheld compass at the gate, not the phone"
+  },
+  "Location B": {
+    "lat": 60.1756,
+    "lon": 24.9452,
+    "tz": 3,
+    "declination": 10.5,
+    "note": "no PSA yet - set one before checking scenes here"
+  }
+}
