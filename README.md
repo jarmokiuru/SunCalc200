@@ -86,11 +86,21 @@ where the camera will point and read the verdict. Artemis is not in the loop.
 ### Hosting it
 
 Any HTTPS static host. Geolocation and the compass both require HTTPS; neither
-works over plain HTTP except on `localhost`. GitHub Pages is enough:
+works over plain HTTP except on `localhost`.
+
+GitHub Pages is set up already, via `.github/workflows/pages.yml`. Pages'
+"deploy from a branch" option only offers `/ (root)` or `/docs` and cannot
+publish `web/`, so the workflow uploads that folder itself. It needs one
+setting flipped, once:
 
 ```
-Settings → Pages → Deploy from a branch → /web
+Settings → Pages → Build and deployment → Source → GitHub Actions
 ```
+
+After that every push touching `web/` redeploys, and the app lives at
+**https://jarmokiuru.github.io/SunCalc200/**. The workflow re-runs the
+Python/JavaScript cross-check first, so a drifted port fails the deploy rather
+than shipping.
 
 Then open it on the phone and use **Add to Home Screen**. On iOS the compass
 needs a tap to grant permission — that is the "Enable compass" button.

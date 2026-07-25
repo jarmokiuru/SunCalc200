@@ -1,0 +1,50 @@
+name: Deploy web app to Pages
+
+# GitHub Pages' "deploy from a branch" option only offers / (root) or /docs, so
+# it cannot publish web/ directly. This workflow can: it uploads web/ as the
+# Pages artifact and deploys it, leaving the repository layout alone.
+#
+# One-time setup: Settings -> Pages -> Build and deployment -> Source ->
+# GitHub Actions.
+
+on:
+  push:
+    branches:
+      - claude/artemis-shooting-time-calc-tocwt2
+      - main
+    paths:
+      - 'web/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never let two deploys race; queue them instead of cancelling, so the last
+# push always ends up being what is live.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the JavaScript solar model still matches the Python
+        run: python3 -m unittest tests.test_js_port -v
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
