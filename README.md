@@ -16,9 +16,11 @@ IMG_0003.jpeg [Location A] — SHIFT to 15:10
 
 ## Install
 
-Nothing to install. Python 3.10+, standard library only.
+Python 3.10+. The rule engine itself is standard library only; reading the
+burned-in banner additionally needs Pillow and `tesseract`.
 
 ```
+pip install Pillow && apt-get install tesseract-ocr   # for banner reading
 python3 -m suncalc200.cli --help
 ```
 
@@ -69,10 +71,6 @@ falls back to EXIF and flags, and `--no-banner` skips OCR explicitly.
 pip install Pillow && apt-get install tesseract-ocr
 ```
 
-The burned-in banner along the top of the frame — `14° (U) 305° (NW)` — always
-survives, because it is pixels. Reading it is not implemented yet; see
-[Not done yet](#not-done-yet).
-
 ## Location register
 
 Plain JSON, meant to live in the production folder. See
@@ -94,20 +92,23 @@ nearest registered GPS position within 2 km.
 
 ## Four decisions this encodes
 
-**True north.** Solar azimuth is true-north referenced. EXIF headings carry a
-`GPSImgDirectionRef` of `T` (true) or `M` (magnetic); magnetic ones get
-`declination` added, east-positive — roughly +8° to +11° across Finland. A
-magnetic heading with no declination on file is **flagged, never guessed**, on
-the grounds that a wrong correction is worse than a missing one.
+**True north.** Solar azimuth is true-north referenced. The banner prints no
+M/T reference and EXIF headings carry a `GPSImgDirectionRef` of `T` or `M`;
+anything magnetic gets `declination` added, east-positive — roughly +8° to +11°
+across Finland. A magnetic heading with no declination on file is **flagged,
+never guessed**, on the grounds that a wrong correction is worse than a missing
+one. See [Open question](#open-question).
 
-**Shoot date, never scout date.** `DateTimeOriginal` is when you stood in the
-field. `--date` is always required and always wins; the EXIF timestamp is only
-ever shown as provenance.
+**Shoot date, never scout date.** The banner's `Taken on:` line, like EXIF
+`DateTimeOriginal`, is when you stood in the field. `--date` is always required
+and always wins; the frame's own timestamp is only ever shown as provenance.
 
 **The compass is a default, not gospel.** Artemis's own guide warns that nearby
-metal skews the phone compass. The EXIF heading is the starting point; `psa` in
-the location register overrides it, `--psa` overrides both, and `--verbose`
-prints which one was used so a bad reading is visible rather than silent.
+metal skews the phone compass. The banner heading is the starting point; `psa`
+in the location register overrides it, `--psa` overrides both, and `--verbose`
+prints which one was used so a bad reading is visible rather than silent. The
+parser also cross-checks the numeric bearing against the printed cardinal and
+warns on a mismatch, which catches an OCR digit misread.
 
 **Sun below horizon.** The geometry computes happily at 01:30 and will return a
 confident PASS. Below `--min-altitude` (default 0°) the answer is
