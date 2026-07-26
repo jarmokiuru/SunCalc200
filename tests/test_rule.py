@@ -53,41 +53,53 @@ class TestSolarModel(unittest.TestCase):
 
 
 class TestRuleEvaluation(unittest.TestCase):
-    def test_sun_inside_window_fails(self):
-        # Midday sun is due south; a PSA pointing south is front-lit.
+    def test_sun_inside_window_passes(self):
+        # Midday sun is due south. A PSA pointing south means the camera looks
+        # into the sun, so it falls behind the subject: back-lit, which passes.
         v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0)
-        self.assertEqual(v.status, "FAIL")
-
-    def test_sun_outside_window_passes(self):
-        # PSA due north with the sun due south is the safest possible case.
-        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0)
         self.assertEqual(v.status, "PASS")
         self.assertEqual(v.action, "OK")
         self.assertIn("OK", v.compact())
 
+    def test_sun_outside_window_fails(self):
+        # PSA due north with the sun due south puts the sun behind the camera,
+        # flat-lighting the subject's face. Front-lit, so it fails.
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0)
+        self.assertEqual(v.status, "FAIL")
+
+    def test_driving_mode_keeps_the_opposite_sense(self):
+        # A narrow +/-20 around the direction of travel is an exclusion zone:
+        # the sun that close is straight down the lens.
+        into_sun = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
+                         window=20.0, inside_is_pass=False)
+        self.assertEqual(into_sun.status, "FAIL")
+        clear = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=90.0,
+                      window=20.0, inside_is_pass=False)
+        self.assertEqual(clear.status, "PASS")
+
     def test_night_reports_sun_down_not_a_verdict(self):
-        v = check(LAT, LON, TZ, datetime(2026, 12, 21, 1, 30), psa=180.0)
+        v = check(LAT, LON, TZ, datetime(2026, 12, 21, 1, 30), psa=0.0)
         self.assertEqual(v.action, "SUN DOWN")
         self.assertIn("SUN DOWN", v.compact())
         self.assertLess(v.altitude, 0)
 
     def test_fail_offers_a_shift_inside_the_shoot_day(self):
-        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0,
                   day_start="05:00", day_end="23:00")
         self.assertEqual(v.action, "SHIFT")
         self.assertIsNotNone(v.shift_to)
         # The suggested time must itself pass.
-        again = check(LAT, LON, TZ, v.shift_to, psa=180.0)
+        again = check(LAT, LON, TZ, v.shift_to, psa=0.0)
         self.assertEqual(again.status, "PASS")
 
     def test_narrow_shoot_day_with_no_passing_time_is_replan(self):
-        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0,
                   day_start="12:30", day_end="13:30")
         self.assertEqual(v.action, "REPLAN")
         self.assertIn("REPLAN", v.compact())
 
     def test_psa_source_is_carried_through(self):
-        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0,
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
                   psa_source="handheld compass")
         self.assertEqual(v.psa_source, "handheld compass")
 
@@ -103,15 +115,14 @@ class TestUsableSpans(unittest.TestCase):
                 self.assertGreaterEqual(v.altitude, 0.0)
 
     def test_spans_are_ordered_and_disjoint(self):
-        spans = usable_spans(LAT, LON, TZ, date(2026, 8, 12), psa=180.0)
+        spans = usable_spans(LAT, LON, TZ, date(2026, 8, 12), psa=0.0)
         for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
             self.assertLess(e1, s2)
 
-    def test_psa_facing_north_is_usable_through_the_middle_of_the_day(self):
-        # With the sun in the south and the camera facing north, the whole
-        # middle of the day clears. The edges do not: by 09:00 the sun is only
-        # 99 deg off a north PSA, just inside the +/-100 window.
-        spans = usable_spans(LAT, LON, TZ, date(2026, 6, 21), psa=0.0,
+    def test_psa_facing_south_is_usable_through_the_middle_of_the_day(self):
+        # Camera facing south with the sun in the south: the sun is in front of
+        # the lens and behind the subject all through the middle of the day.
+        spans = usable_spans(LAT, LON, TZ, date(2026, 6, 21), psa=180.0,
                              day_start="10:00", day_end="16:00")
         self.assertEqual(len(spans), 1)
         self.assertEqual(spans[0][0].strftime("%H:%M"), "10:00")

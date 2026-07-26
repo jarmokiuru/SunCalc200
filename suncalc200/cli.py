@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                 label=label, window=window,
                 day_start=fields["day_start"], day_end=fields["day_end"],
                 min_altitude=args.min_altitude, psa_source=fields["psa_source"],
-                notes=fields["notes"],
+                notes=fields["notes"], inside_is_pass=(args.mode != "road"),
             )
             print(verdict.compact())
             if args.verbose:
@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
             spans = usable_spans(
                 fields["lat"], fields["lon"], fields["tz"], shoot_date, fields["psa"],
                 window=window, day_start=fields["day_start"], day_end=fields["day_end"],
-                min_altitude=args.min_altitude,
+                min_altitude=args.min_altitude, inside_is_pass=(args.mode != "road"),
             )
             prefix = "    usable: " if scheduled is not None else f"{label} — usable: "
             print(f"{prefix}{format_spans(spans)}")

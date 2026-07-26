@@ -172,14 +172,24 @@ def angular_distance(a, b):
     return min(d, 360 - d)
 
 
-def evaluate_window(azimuth, psa, window):
+def evaluate_window(azimuth, psa, window, inside_is_pass=True):
     """
-    window = half-width in degrees (e.g. 100 for the standard 200-deg rule,
-    20 for driving scenes). Sun INSIDE psa +/- window = FAIL (front-lit risk).
+    window = half-width in degrees.
+
+    inside_is_pass=True -- the 200-degree rule. PSA is the direction the camera
+    looks, so a sun within psa +/- 100 is in front of the camera and behind the
+    subject: back- or side-lit, which is what you want. PASS. Outside that, the
+    sun is behind the camera and flat-lights the subject: front-lit. FAIL.
+
+    inside_is_pass=False -- driving scenes, where the narrow +/-20 window is an
+    exclusion zone: the sun that close to the direction of travel is straight
+    down the lens.
+
     Returns (status, angular_distance_from_psa).
     """
     dist = angular_distance(azimuth, psa)
-    status = "FAIL" if dist <= window else "PASS"
+    inside = dist <= window
+    status = "PASS" if inside == inside_is_pass else "FAIL"
     return status, dist
 
 
@@ -218,7 +228,7 @@ def classify_action(status, before, after, ref_dt, day_start="05:00", day_end="2
 
 
 def scan_for_crossings(lat, lon, tz, year, month, day, hour, minute, psa, window,
-                        span_hours=10, step_minutes=1):
+                        span_hours=10, step_minutes=1, inside_is_pass=True):
     """
     Scans +/- span_hours around the given local time in step_minutes
     increments. Returns the nearest crossing time BEFORE and AFTER the
@@ -227,12 +237,12 @@ def scan_for_crossings(lat, lon, tz, year, month, day, hour, minute, psa, window
     """
     ref = datetime(year, month, day, hour, minute)
     ref_alt, ref_az = solar_position(lat, lon, tz, year, month, day, hour, minute)
-    ref_status, _ = evaluate_window(ref_az, psa, window)
+    ref_status, _ = evaluate_window(ref_az, psa, window, inside_is_pass)
 
     def status_at(dt):
         alt, az = solar_position(lat, lon, tz, dt.year, dt.month, dt.day,
                                   dt.hour, dt.minute, dt.second)
-        return evaluate_window(az, psa, window)[0]
+        return evaluate_window(az, psa, window, inside_is_pass)[0]
 
     before = None
     t = ref
@@ -346,7 +356,8 @@ def main():
         return
 
     # ext / road modes: standard pass/fail
-    status, dist = evaluate_window(azimuth, args.psa, window)
+    inside_is_pass = args.mode != "road"
+    status, dist = evaluate_window(azimuth, args.psa, window, inside_is_pass)
     ref_dt = datetime(year, month, day, hour, minute)
 
     # Compact always resolves to a decision (OK / SHIFT <time> / REPLAN), even
@@ -355,7 +366,7 @@ def main():
     before = after = None
     if status == "FAIL":
         before, after = scan_for_crossings(args.lat, args.lon, args.tz, year, month, day,
-                                            hour, minute, args.psa, window)
+                                            hour, minute, args.psa, window, inside_is_pass=inside_is_pass)
 
     if args.format == "compact":
         if status == "PASS":
@@ -381,7 +392,7 @@ def main():
         print(f"Mode: {'Driving (±' + str(window) + '°)' if args.mode == 'road' else 'EXT — Follow 200°'}")
         print(f"Sun altitude / azimuth: {altitude:.2f}° / {azimuth:.2f}°")
         print(f"PSA: {args.psa}° · Window: ±{window}° · Angular distance: {dist:.2f}°")
-        print(f"Result: {status}" + (" (front-lit risk)" if status == "FAIL" else " (back/side-lit available)"))
+        print(f"Result: {status}" + (" (front-lit, sun behind camera)" if status == "FAIL" else " (back/side-lit)"))
         if shift_note:
             print(f"Nearest time-shift for PASS: {shift_note}")
         action, when = classify_action(status, before, after, ref_dt, args.day_start, args.day_end) if status == "FAIL" else ("OK", None)

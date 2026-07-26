@@ -4,6 +4,10 @@
 Adds the four things a raw sun-position call does not handle, decided with
 Jarmo on 2026-07-25:
 
+  0. Polarity. PSA is where the camera looks, so a sun inside PSA +/- 100 is
+     behind the subject -- back- or side-lit, which PASSES. Outside it the sun
+     is behind the camera, front-lighting the subject, which FAILS. Driving
+     scenes keep the opposite sense: their narrow +/-20 is an exclusion zone.
   1. True north. Solar azimuth is true-north referenced. A magnetic EXIF
      heading must have declination applied before it can be compared.
   2. Shoot date, not scout date. The date always comes from the caller.
@@ -93,6 +97,7 @@ def check(
     min_altitude: float = DEFAULT_MIN_ALTITUDE,
     psa_source: str = "unknown",
     notes: tuple[str, ...] = (),
+    inside_is_pass: bool = True,
 ) -> Verdict:
     """Evaluate one scene at one clock time against the 200-degree rule."""
     altitude, azimuth = solar_position(
@@ -108,7 +113,7 @@ def check(
             psa_source=psa_source, notes=notes,
         )
 
-    status, _ = evaluate_window(azimuth, psa, window)
+    status, _ = evaluate_window(azimuth, psa, window, inside_is_pass)
     if status == "PASS":
         return Verdict(
             label=label, status=status, action="OK", altitude=altitude,
@@ -117,7 +122,8 @@ def check(
         )
 
     shift_to = _nearest_usable(
-        lat, lon, tz, when, psa, window, day_start, day_end, min_altitude
+        lat, lon, tz, when, psa, window, day_start, day_end, min_altitude,
+        inside_is_pass
     )
     return Verdict(
         label=label, status=status, action="SHIFT" if shift_to else "REPLAN",
@@ -126,12 +132,13 @@ def check(
     )
 
 
-def _nearest_usable(lat, lon, tz, ref, psa, window, day_start, day_end, min_altitude):
+def _nearest_usable(lat, lon, tz, ref, psa, window, day_start, day_end, min_altitude,
+                    inside_is_pass=True):
     """Nearest time inside the shoot day where the rule passes AND the sun is up."""
     spans = usable_spans(
         lat, lon, tz, ref.date(), psa,
         window=window, day_start=day_start, day_end=day_end,
-        min_altitude=min_altitude,
+        min_altitude=min_altitude, inside_is_pass=inside_is_pass,
     )
     if not spans:
         return None
@@ -153,6 +160,7 @@ def usable_spans(
     day_end: str = "23:00",
     min_altitude: float = DEFAULT_MIN_ALTITUDE,
     step_minutes: int = 1,
+    inside_is_pass: bool = True,
 ) -> list[tuple[datetime, datetime]]:
     """
     Every contiguous window on `day` where the sun is up and the rule passes.
@@ -173,7 +181,7 @@ def usable_spans(
         altitude, azimuth = solar_position(
             lat, lon, tz, cursor.year, cursor.month, cursor.day, cursor.hour, cursor.minute
         )
-        status, _ = evaluate_window(azimuth, psa, window)
+        status, _ = evaluate_window(azimuth, psa, window, inside_is_pass)
         ok = altitude >= min_altitude and status == "PASS"
         if ok and open_at is None:
             open_at = cursor

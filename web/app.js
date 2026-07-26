@@ -107,7 +107,13 @@ function angularDistance(a, b) {
 
 /* ----------------------------------------------------------------- rule --- */
 
-function evaluate(lat, lon, tz, when, psa, windowDeg, minAltitude) {
+/**
+ * PSA is where the camera looks. A sun INSIDE psa +/- window is in front of
+ * the camera and behind the subject — back- or side-lit — and passes. Outside
+ * it, the sun is behind the camera and front-lights the subject: fails.
+ * Driving mode inverts this: its narrow +/-20 is an exclusion zone.
+ */
+function evaluate(lat, lon, tz, when, psa, windowDeg, minAltitude, insideIsPass = true) {
   const { altitude, azimuth } = solarPosition(
     lat, lon, tz, when.getFullYear(), when.getMonth() + 1, when.getDate(),
     when.getHours(), when.getMinutes()
@@ -116,13 +122,14 @@ function evaluate(lat, lon, tz, when, psa, windowDeg, minAltitude) {
   if (altitude < minAltitude) {
     return { status: 'SUN DOWN', altitude, azimuth, distance };
   }
-  const status = distance <= windowDeg ? 'FAIL' : 'PASS';
+  const inside = distance <= windowDeg;
+  const status = inside === insideIsPass ? 'PASS' : 'FAIL';
   return { status, altitude, azimuth, distance };
 }
 
 /** Contiguous windows on `day` where the sun is up and the rule passes. */
 function usableSpans(lat, lon, tz, day, psa, windowDeg, minAltitude,
-                     dayStart = '05:00', dayEnd = '23:00') {
+                     dayStart = '05:00', dayEnd = '23:00', insideIsPass = true) {
   const [sh, sm] = dayStart.split(':').map(Number);
   const [eh, em] = dayEnd.split(':').map(Number);
   const cursor = new Date(day.getFullYear(), day.getMonth(), day.getDate(), sh, sm);
@@ -133,7 +140,7 @@ function usableSpans(lat, lon, tz, day, psa, windowDeg, minAltitude,
   let lastOk = null;
 
   while (cursor <= stop) {
-    const r = evaluate(lat, lon, tz, cursor, psa, windowDeg, minAltitude);
+    const r = evaluate(lat, lon, tz, cursor, psa, windowDeg, minAltitude, insideIsPass);
     const ok = r.status === 'PASS';
     if (ok && openAt === null) openAt = new Date(cursor);
     else if (!ok && openAt !== null) { spans.push([openAt, lastOk]); openAt = null; }
@@ -184,8 +191,8 @@ function svgEl(name, attrs) {
   return el;
 }
 
-/** Pie slice covering the failing azimuths, PSA ± window. */
-function failWedgePath(psa, windowDeg) {
+/** Pie slice covering PSA ± window — the back/side-lit azimuths that pass. */
+function windowWedgePath(psa, windowDeg) {
   const [x1, y1] = rim(psa - windowDeg);
   const [x2, y2] = rim(psa + windowDeg);
   const largeArc = windowDeg * 2 > 180 ? 1 : 0;
@@ -193,8 +200,8 @@ function failWedgePath(psa, windowDeg) {
        + `A ${DIAL.r} ${DIAL.r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 }
 
-/** The rim arc that is safe to shoot — the complement of the wedge. */
-function safeArcPath(psa, windowDeg) {
+/** The rim arc outside the window — sun behind camera, front-lit. */
+function outsideArcPath(psa, windowDeg) {
   const [x1, y1] = rim(psa + windowDeg);
   const [x2, y2] = rim(psa - windowDeg);
   const sweep = 360 - windowDeg * 2;
@@ -210,9 +217,9 @@ function drawDial(psa, windowDeg, sun, day, lat, lon, tz) {
   svg.appendChild(svgEl('circle', { class: 'rim', cx: DIAL.cx, cy: DIAL.cy, r: DIAL.r / 2 }));
 
   if (psa !== null) {
-    svg.appendChild(svgEl('path', { class: 'fail', d: failWedgePath(psa, windowDeg) }));
-    svg.appendChild(svgEl('path', { class: 'failEdge', d: failWedgePath(psa, windowDeg) }));
-    svg.appendChild(svgEl('path', { class: 'safe', d: safeArcPath(psa, windowDeg) }));
+    svg.appendChild(svgEl('path', { class: 'good', d: windowWedgePath(psa, windowDeg) }));
+    svg.appendChild(svgEl('path', { class: 'goodEdge', d: windowWedgePath(psa, windowDeg) }));
+    svg.appendChild(svgEl('path', { class: 'bad', d: outsideArcPath(psa, windowDeg) }));
   }
 
   // Compass letters just outside the rim.
@@ -492,19 +499,24 @@ function render() {
     return;
   }
 
-  const r = evaluate(state.lat, state.lon, state.tz, when, psa, windowDeg, 0);
+  const insideIsPass = state.mode !== 'road';
+  const r = evaluate(state.lat, state.lon, state.tz, when, psa, windowDeg, 0, insideIsPass);
   const spans = usableSpans(state.lat, state.lon, state.tz, when, psa, windowDeg, 0,
-    dayStart, dayEnd);
+    dayStart, dayEnd, insideIsPass);
 
   if (r.status === 'SUN DOWN') {
     setVerdict('SUN DOWN', `Sun ${Math.abs(r.altitude).toFixed(0)}° below the horizon — rule N/A`, 'down');
   } else if (r.status === 'PASS') {
-    setVerdict('OK', `Sun ${r.distance.toFixed(0)}° off PSA, outside the ±${windowDeg}° window`, 'ok');
+    setVerdict('OK', insideIsPass
+      ? `Sun ${r.distance.toFixed(0)}° off PSA — back/side-lit`
+      : `Sun ${r.distance.toFixed(0)}° off the road — clear of the lens`, 'ok');
   } else {
     const shift = nearestUsable(spans, when);
     if (shift) {
       setVerdict(`SHIFT to ${hhmm(shift)}`,
-        `Sun ${r.distance.toFixed(0)}° off PSA — inside the ±${windowDeg}° window`, 'shift');
+        insideIsPass
+          ? `Sun ${r.distance.toFixed(0)}° off PSA — behind camera, front-lit`
+          : `Sun ${r.distance.toFixed(0)}° off the road — straight down the lens`, 'shift');
     } else {
       setVerdict('REPLAN', 'No time in the shoot day clears it', 'replan');
     }

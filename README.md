@@ -9,9 +9,9 @@ verdict line from the `psa-200-rule-check` skill for each setup — `OK`,
 ```
 $ suncalc200 scout/ --date 2026-08-12 --tz 3 --locations locations.json --time 14:15 --spans
 IMG_0001.jpeg [Location A] — OK
-    usable: 05:25–14:38
-IMG_0003.jpeg [Location A] — SHIFT to 15:10
-    usable: 15:10–20:44
+    usable: 05:35–17:30
+IMG_0003.jpeg [Location A] — SHIFT to 09:12
+    usable: 09:12–19:40
 ```
 
 ## Install
@@ -49,9 +49,9 @@ bearing, timestamp, and a scene/shot label — with no typing at all:
 ```
 $ suncalc200 IMG_0002.JPG --date 2026-08-12 --tz 3 --declination 10.5 \
       --time 14:15 --spans --verbose
-IMG_0002.JPG [Sc. 1 / shot 12 of 96] — SHIFT to 18:16
+IMG_0002.JPG [Sc. 1 / shot 12 of 96] — OK
     PSA 162° via banner heading — magnetic 152° + +10.5° declination
-    usable: 05:25–05:48, 18:16–21:18
+    usable: 05:41–17:52
 ```
 
 Turn it on with the **cogs icon on the bottom toolbar** in Artemis. Frames
@@ -78,10 +78,11 @@ the phone already knows its GPS and compass heading, so you point the phone
 where the camera will point and read the verdict. Artemis is not in the loop.
 
 - Verdict in one word: `OK` / `SHIFT to HH:MM` / `REPLAN` / `SUN DOWN`
-- A sun chart underneath it — centre is overhead, rim is the horizon. The red
-  wedge is the failing ±100° around your PSA, the green arc is what is left,
-  the white spoke is where the camera looks, and the dotted trail is the sun's
-  path across the day. Sun dot inside the red = front-lit.
+- A sun chart underneath it — centre is overhead, rim is the horizon. The green
+  wedge is the acceptable ±100° around your PSA, the red arc outside it is
+  where the sun falls behind the camera, the white spoke is where the camera
+  looks, and the dotted trail is the sun's path across the day. Sun dot inside
+  the green = back/side-lit.
 - A day bar showing the usable spans in green with a marker at the chosen time
 - **Lock PSA** freezes the current bearing so you can put the phone down
 - Everything else folded into Settings
@@ -222,6 +223,14 @@ prints which one was used so a bad reading is visible rather than silent. The
 parser also cross-checks the numeric bearing against the printed cardinal and
 warns on a mismatch, which catches an OCR digit misread.
 
+**Polarity: inside the window is the good zone.** PSA is the direction the
+camera looks, so a sun within PSA ±100° is in front of the lens and *behind the
+subject* — back- or side-lit, which is what you want. Outside that window the
+sun is behind the camera and flat-lights the subject's face: front-lit, which
+fails. Driving mode is the exception and keeps the opposite sense — its narrow
+±20° around the direction of travel is an *exclusion* zone, because a sun that
+close is straight down the lens.
+
 **Sun below horizon.** The geometry computes happily at 01:30 and will return a
 confident PASS. Below `--min-altitude` (default 0°) the answer is
 `SUN DOWN (alt -42.8°, rule N/A)` instead of a verdict.
@@ -229,22 +238,25 @@ confident PASS. Below `--min-altitude` (default 0°) the answer is
 ## Why `--spans`
 
 A verdict on one clock time hides how much margin you have. In the example
-above, 14:15 passes — at 108° from PSA against a ±100° window. The window shuts
-at 14:38. Twenty-three minutes of margin is a different conversation from a
-comfortable pass, and only the span shows it.
+above, 14:15 passes at 45° from PSA — comfortably inside the ±100° window — but
+the window closes at 17:30 as the sun swings behind the camera. Knowing the
+edge is what turns a pass into a plan.
 
 Omit `--time` entirely to get spans alone, which is what you want before the
 schedule is locked.
 
 ## Relationship to the skill
 
-`suncalc200/solar.py` is a verbatim copy of
+`suncalc200/solar.py` began as a verbatim copy of
 `psa-200-rule-check/scripts/solar_position.py` — same NOAA low-precision model,
-same `evaluate_window`, same ±100/±20/±90 conventions, so chat answers and CLI
-answers cannot disagree about geometry.
+same ±100/±20/±90 conventions.
 
-It is a copy, not a link. If the skill's script changes, re-copy it. Everything
-this repo adds sits in `rule.py` on top of that unchanged core.
+**They have since diverged, and the skill is the one that is wrong.** The
+skill's `evaluate_window` still treats a sun inside PSA ±100° as a FAIL, which
+is backwards: that is the back-lit zone and it passes. Until the skill's script
+is corrected the same way, chat answers from `psa-200-rule-check` will be the
+exact inverse of this tool's. The solar position maths is untouched and still
+agrees; only the pass/fail polarity differs.
 
 ## Open question
 
