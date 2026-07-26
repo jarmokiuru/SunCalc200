@@ -4,10 +4,13 @@
 Adds the four things a raw sun-position call does not handle, decided with
 Jarmo on 2026-07-25:
 
-  0. Polarity. PSA is where the camera looks, so a sun inside PSA +/- 100 is
-     behind the subject -- back- or side-lit, which PASSES. Outside it the sun
-     is behind the camera, front-lighting the subject, which FAILS. Driving
-     scenes keep the opposite sense: their narrow +/-20 is an exclusion zone.
+  0. Window and polarity. The "200 degrees" is the scene's visible area, NOT
+     the sun window. For a given shooting time the sun must sit within +/-45
+     of the PSA -- a 90 degree band -- which keeps one side about three
+     quarters back-lit and the other a quarter front-lit, reversing over the
+     following two to four hours. Inside that band PASSES; beyond it the
+     offset is too great and it FAILS. Driving scenes keep the opposite
+     sense: their narrow +/-20 is an exclusion zone.
   1. True north. Solar azimuth is true-north referenced. A magnetic EXIF
      heading must have declination applied before it can be compared.
   2. Shoot date, not scout date. The date always comes from the caller.
@@ -24,12 +27,14 @@ from datetime import datetime, timedelta
 
 from .solar import angular_distance, evaluate_window, solar_position
 
-# Window half-widths, matching the psa-200-rule-check skill.
-WINDOW_EXT = 100.0
+# Window half-widths. WINDOW_EXT is the sun-acceptance band around the PSA,
+# +/-45 for a 90 degree total -- not the 200 degrees of scene coverage that
+# gives the rule its name.
+WINDOW_EXT = 45.0
 WINDOW_ROAD = 20.0
 WINDOW_BLACKOUT = 90.0
 
-# Below this solar altitude the 200-degree rule stops meaning anything.
+# Below this solar altitude the rule stops meaning anything.
 DEFAULT_MIN_ALTITUDE = 0.0
 
 

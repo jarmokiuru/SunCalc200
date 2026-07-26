@@ -63,7 +63,7 @@ class TestJavaScriptPortMatchesPython(unittest.TestCase):
         script = f"""
         const m = require({str(WEB / 'app.js')!r});
         const day = new Date(2026, 7, 12);
-        const spans = m.usableSpans(60.1699, 24.9384, 3, day, 305, 100, 0, "05:00", "23:00");
+        const spans = m.usableSpans(60.1699, 24.9384, 3, day, 305, 45, 0, "05:00", "23:00");
         const p = (d) => String(d.getHours()).padStart(2,'0') + ':' +
                          String(d.getMinutes()).padStart(2,'0');
         console.log(JSON.stringify(spans.map(s => [p(s[0]), p(s[1])])));
@@ -73,7 +73,7 @@ class TestJavaScriptPortMatchesPython(unittest.TestCase):
         js_spans = json.loads(out.stdout)
 
         py_spans = usable_spans(60.1699, 24.9384, 3, date(2026, 8, 12), 305.0,
-                                window=100.0, day_start="05:00", day_end="23:00")
+                                window=45.0, day_start="05:00", day_end="23:00")
         py_fmt = [[s.strftime("%H:%M"), e.strftime("%H:%M")] for s, e in py_spans]
         self.assertEqual(js_spans, py_fmt)
 

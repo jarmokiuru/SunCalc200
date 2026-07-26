@@ -25,7 +25,7 @@ Single check:
     python3 solar_position.py --lat 60.1699 --lon 24.9384 --tz 3 \
         --date 2026-07-14 --time 14:15 --psa 45
 
-Driving/road scene (threshold defaults to 20 instead of 100):
+Driving/road scene (threshold defaults to 20 instead of 45):
     python3 solar_position.py --lat ... --lon ... --tz 3 --date ... --time ... \
         --psa 270 --mode road
 
@@ -176,10 +176,12 @@ def evaluate_window(azimuth, psa, window, inside_is_pass=True):
     """
     window = half-width in degrees.
 
-    inside_is_pass=True -- the 200-degree rule. PSA is the direction the camera
-    looks, so a sun within psa +/- 100 is in front of the camera and behind the
-    subject: back- or side-lit, which is what you want. PASS. Outside that, the
-    sun is behind the camera and flat-lights the subject: front-lit. FAIL.
+    inside_is_pass=True -- the sun-acceptance band. PSA is the direction the
+    camera looks, and for a given shooting time the sun must sit within
+    psa +/- 45 (a 90 degree band): in front of the camera and behind the
+    subject, back- or side-lit. PASS. Beyond it the offset is too great and
+    the subject goes front-lit. FAIL. Note the 200 degrees the rule is named
+    for is the scene's visible area, not this window.
 
     inside_is_pass=False -- driving scenes, where the narrow +/-20 window is an
     exclusion zone: the sun that close to the direction of travel is straight
@@ -281,7 +283,7 @@ def main():
                    help="PSA bearing in degrees (or facing bearing for blackout mode)")
     p.add_argument("--mode", choices=["ext", "inverse", "blackout", "road"], default="ext")
     p.add_argument("--window", type=float, default=None,
-                   help="override half-width in degrees (default 100, or 20 for road)")
+                   help="override half-width in degrees (default 45, or 20 for road)")
     p.add_argument("--scan", action="store_true", help="scan for nearest pass/fail crossings")
     p.add_argument("--format", choices=["full", "compact"], default="full")
     p.add_argument("--label", default=None, help="scene/location label for output")
@@ -297,7 +299,7 @@ def main():
 
     window = args.window
     if window is None:
-        window = 20 if args.mode == "road" else 100
+        window = 20 if args.mode == "road" else 45
 
     label = args.label or f"{args.date} {args.time}"
 

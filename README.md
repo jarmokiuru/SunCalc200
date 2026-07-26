@@ -9,9 +9,9 @@ verdict line from the `psa-200-rule-check` skill for each setup — `OK`,
 ```
 $ suncalc200 scout/ --date 2026-08-12 --tz 3 --locations locations.json --time 14:15 --spans
 IMG_0001.jpeg [Location A] — OK
-    usable: 05:35–17:30
-IMG_0003.jpeg [Location A] — SHIFT to 09:12
-    usable: 09:12–19:40
+    usable: 09:17–14:15
+IMG_0003.jpeg [Location A] — SHIFT to 14:15
+    usable: 09:17–14:15
 ```
 
 ## Install
@@ -51,7 +51,7 @@ $ suncalc200 IMG_0002.JPG --date 2026-08-12 --tz 3 --declination 10.5 \
       --time 14:15 --spans --verbose
 IMG_0002.JPG [Sc. 1 / shot 12 of 96] — OK
     PSA 162° via banner heading — magnetic 152° + +10.5° declination
-    usable: 05:41–17:52
+    usable: 09:52–14:52
 ```
 
 Turn it on with the **cogs icon on the bottom toolbar** in Artemis. Frames
@@ -223,13 +223,19 @@ prints which one was used so a bad reading is visible rather than silent. The
 parser also cross-checks the numeric bearing against the printed cardinal and
 warns on a mismatch, which catches an OCR digit misread.
 
-**Polarity: inside the window is the good zone.** PSA is the direction the
-camera looks, so a sun within PSA ±100° is in front of the lens and *behind the
-subject* — back- or side-lit, which is what you want. Outside that window the
-sun is behind the camera and flat-lights the subject's face: front-lit, which
-fails. Driving mode is the exception and keeps the opposite sense — its narrow
-±20° around the direction of travel is an *exclusion* zone, because a sun that
-close is straight down the lens.
+**The window is ±45°, and inside it is the good zone.** The 200 degrees the
+rule is named for is the scene's *visible area*, not the sun window. For a
+given shooting time the sun has to sit within **PSA ±45° — a 90° band** — where
+it is in front of the lens and behind the subject: one side about three
+quarters back-lit, the other a quarter front-lit, reversing over the following
+two to four hours. Beyond that band the offset is too great. Driving mode is
+the exception and keeps the opposite sense — its narrow ±20° around the
+direction of travel is an *exclusion* zone, because a sun that close is
+straight down the lens.
+
+A real consequence of the narrower band: at 60°N in August the sun never comes
+within 59° of due north while it is up, so a **north-facing PSA has no valid
+window at any hour**. Under the old ±100° that setup looked mostly fine.
 
 **Sun below horizon.** The geometry computes happily at 01:30 and will return a
 confident PASS. Below `--min-altitude` (default 0°) the answer is
@@ -237,10 +243,10 @@ confident PASS. Below `--min-altitude` (default 0°) the answer is
 
 ## Why `--spans`
 
-A verdict on one clock time hides how much margin you have. In the example
-above, 14:15 passes at 45° from PSA — comfortably inside the ±100° window — but
-the window closes at 17:30 as the sun swings behind the camera. Knowing the
-edge is what turns a pass into a plan.
+A verdict on one clock time hides how much margin you have. With PSA 152° on
+12 August the band is open 09:17–14:15 — call it five hours — and 14:15 passes
+by a minute. A bare `OK` there is very different from an `OK` at noon, and only
+the span shows which one you have.
 
 Omit `--time` entirely to get spans alone, which is what you want before the
 schedule is locked.
@@ -252,11 +258,12 @@ schedule is locked.
 same ±100/±20/±90 conventions.
 
 **They have since diverged, and the skill is the one that is wrong.** The
-skill's `evaluate_window` still treats a sun inside PSA ±100° as a FAIL, which
-is backwards: that is the back-lit zone and it passes. Until the skill's script
-is corrected the same way, chat answers from `psa-200-rule-check` will be the
-exact inverse of this tool's. The solar position maths is untouched and still
-agrees; only the pass/fail polarity differs.
+skill's `evaluate_window` still treats a sun inside the window as a FAIL, which
+is backwards — that is the back-lit zone and it passes — and it still uses a
+±100° half-width instead of ±45°. Until the skill's script is corrected on both
+counts, chat answers from `psa-200-rule-check` will disagree with this tool.
+The solar position maths is untouched and still agrees; only the window and the
+pass/fail polarity differ.
 
 ## Open question
 

@@ -13,7 +13,7 @@
 // UI so which build is on screen is never a guess.
 const BUILD = '__BUILD__';
 
-const WINDOW_EXT = 100;
+const WINDOW_EXT = 45;
 const WINDOW_ROAD = 20;
 
 /* ---------------------------------------------------------------- solar --- */
@@ -108,10 +108,12 @@ function angularDistance(a, b) {
 /* ----------------------------------------------------------------- rule --- */
 
 /**
- * PSA is where the camera looks. A sun INSIDE psa +/- window is in front of
- * the camera and behind the subject — back- or side-lit — and passes. Outside
- * it, the sun is behind the camera and front-lights the subject: fails.
- * Driving mode inverts this: its narrow +/-20 is an exclusion zone.
+ * PSA is where the camera looks. For a given shooting time the sun must sit
+ * within psa +/- 45 — a 90 degree band — where it is in front of the camera
+ * and behind the subject: back- or side-lit. Beyond that the offset is too
+ * great and the subject goes front-lit. The 200 degrees the rule is named for
+ * is the scene's visible area, not this window.
+ * Driving mode inverts the sense: its narrow +/-20 is an exclusion zone.
  */
 function evaluate(lat, lon, tz, when, psa, windowDeg, minAltitude, insideIsPass = true) {
   const { altitude, azimuth } = solarPosition(

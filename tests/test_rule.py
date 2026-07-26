@@ -54,16 +54,17 @@ class TestSolarModel(unittest.TestCase):
 
 class TestRuleEvaluation(unittest.TestCase):
     def test_sun_inside_window_passes(self):
-        # Midday sun is due south. A PSA pointing south means the camera looks
-        # into the sun, so it falls behind the subject: back-lit, which passes.
+        # Midday sun is due south (az 171). A PSA pointing south puts it 9 deg
+        # off axis -- inside the +/-45 band, in front of the lens and behind
+        # the subject: back-lit, which passes.
         v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0)
         self.assertEqual(v.status, "PASS")
         self.assertEqual(v.action, "OK")
         self.assertIn("OK", v.compact())
 
     def test_sun_outside_window_fails(self):
-        # PSA due north with the sun due south puts the sun behind the camera,
-        # flat-lighting the subject's face. Front-lit, so it fails.
+        # PSA due north with the sun due south is 171 deg off axis: the sun is
+        # behind the camera, flat-lighting the subject. Front-lit, so it fails.
         v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0)
         self.assertEqual(v.status, "FAIL")
 
@@ -84,19 +85,29 @@ class TestRuleEvaluation(unittest.TestCase):
         self.assertLess(v.altitude, 0)
 
     def test_fail_offers_a_shift_inside_the_shoot_day(self):
-        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0,
+        # PSA 120 (ESE): the sun has already swung past by 13:00, but the band
+        # was open earlier in the morning, so a same-day shift clears it.
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=120.0,
                   day_start="05:00", day_end="23:00")
         self.assertEqual(v.action, "SHIFT")
         self.assertIsNotNone(v.shift_to)
         # The suggested time must itself pass.
-        again = check(LAT, LON, TZ, v.shift_to, psa=0.0)
+        again = check(LAT, LON, TZ, v.shift_to, psa=120.0)
         self.assertEqual(again.status, "PASS")
 
     def test_narrow_shoot_day_with_no_passing_time_is_replan(self):
-        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0,
-                  day_start="12:30", day_end="13:30")
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=120.0,
+                  day_start="12:45", day_end="13:30")
         self.assertEqual(v.action, "REPLAN")
         self.assertIn("REPLAN", v.compact())
+
+    def test_a_north_facing_psa_has_no_window_at_this_latitude(self):
+        # A real consequence of the +/-45 band: at 60N in August the sun never
+        # comes within 59 deg of due north while it is up, so a north-facing
+        # setup cannot be shot at any hour. At +/-100 this was mostly fine.
+        v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=0.0)
+        self.assertEqual(v.action, "REPLAN")
+        self.assertEqual(usable_spans(LAT, LON, TZ, date(2026, 8, 12), psa=0.0), [])
 
     def test_psa_source_is_carried_through(self):
         v = check(LAT, LON, TZ, datetime(2026, 8, 12, 13, 0), psa=180.0,
@@ -119,14 +130,25 @@ class TestUsableSpans(unittest.TestCase):
         for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
             self.assertLess(e1, s2)
 
-    def test_psa_facing_south_is_usable_through_the_middle_of_the_day(self):
-        # Camera facing south with the sun in the south: the sun is in front of
-        # the lens and behind the subject all through the middle of the day.
+    def test_a_south_facing_psa_opens_around_solar_noon(self):
+        # Camera facing south: the sun enters the +/-45 band only as it swings
+        # round to the south, so the window is centred on solar noon rather
+        # than covering the whole day. At +/-100 this was 10:00-16:00 solid.
         spans = usable_spans(LAT, LON, TZ, date(2026, 6, 21), psa=180.0,
                              day_start="10:00", day_end="16:00")
         self.assertEqual(len(spans), 1)
-        self.assertEqual(spans[0][0].strftime("%H:%M"), "10:00")
-        self.assertEqual(spans[0][1].strftime("%H:%M"), "16:00")
+        self.assertEqual(spans[0][0].strftime("%H:%M"), "11:16")
+        self.assertEqual(spans[0][1].strftime("%H:%M"), "15:28")
+
+    def test_the_band_is_about_four_hours_wide(self):
+        # +/-45 of azimuth is roughly a four-hour window at this latitude,
+        # which matches the "reversing over two to four hours" the rule
+        # describes. A much wider result would mean the window is wrong.
+        spans = usable_spans(LAT, LON, TZ, date(2026, 8, 12), psa=180.0)
+        self.assertEqual(len(spans), 1)
+        hours = (spans[0][1] - spans[0][0]).total_seconds() / 3600
+        self.assertGreater(hours, 2.0)
+        self.assertLess(hours, 6.0)
 
 
 if __name__ == "__main__":
