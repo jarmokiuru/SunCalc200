@@ -100,8 +100,32 @@ by itself: tap it, then allow. Requirements:
 - If permission is granted but no heading arrives, move the phone in a figure
   of eight to calibrate the magnetometer. The app says so after 3 seconds.
 
-You can skip the compass entirely: set a PSA by hand in Settings and everything
-else still works.
+You can skip the compass entirely: type a **PSA by hand** in Settings. A typed
+PSA is taken as true north, so it needs no declination and outranks the
+compass — leave it blank to go back to the live heading.
+
+### Browser differences
+
+Three incompatible mechanisms exist for reading a heading on the web, and the
+app tries all of them:
+
+| Browser | Heading | Install to home screen |
+|---|---|---|
+| Safari, iOS | `webkitCompassHeading`, magnetic | Yes |
+| Firefox / Chrome, iOS | same — WebKit underneath | iOS 16.4+, via Share |
+| Chrome / Edge, Android | `deviceorientationabsolute` | Yes |
+| Firefox, Android | `deviceorientation` alpha; `absolute` not reliably set | Yes |
+| Firefox, desktop | none | No — runs as an ordinary tab |
+
+Firefox on Android reports `alpha` in the Earth's frame, so it is usable, but
+it does not set the `absolute` flag dependably and does not implement
+`deviceorientationabsolute` at all. A *relative* alpha is worthless against a
+±100° window, so when the app cannot confirm the heading is absolute it labels
+the PSA **UNCALIBRATED** rather than quietly trusting it. Check it against a
+known bearing, or type the PSA.
+
+Desktop Firefox has no compass and cannot install PWAs, so there it is a normal
+tab: type coordinates and a PSA, which works fully.
 
 ### Hosting it
 

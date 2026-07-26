@@ -139,7 +139,12 @@
       <div><label for="dayStart">Day start</label><input type="time" id="dayStart" value="05:00"></div>
       <div><label for="dayEnd">Day end</label><input type="time" id="dayEnd" value="23:00"></div>
       <div class="full">
-        <label for="dec">Declination (° east) — required, never guessed</label>
+        <label for="psaInput">PSA by hand (° true) — works without a compass</label>
+        <input type="number" step="any" id="psaInput" inputmode="decimal"
+               placeholder="e.g. 152 — blank to use the compass">
+      </div>
+      <div class="full">
+        <label for="dec">Declination (° east) — only for the compass</label>
         <input type="number" step="any" id="dec" inputmode="decimal" placeholder="e.g. 10.5">
       </div>
       <div><button class="ghost" id="estBtn" type="button">Estimate</button></div>

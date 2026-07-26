@@ -304,8 +304,10 @@ const $ = (id) => document.getElementById(id);
 const state = {
   lat: null, lon: null, tz: -new Date().getTimezoneOffset() / 60,
   heading: null,        // live magnetic heading from the device
+  headingSource: null,  // 'device compass' | 'uncalibrated' | null
   psa: null,            // locked PSA, true north
   psaLocked: false,
+  manualPsa: null,      // typed PSA, true north — outranks everything
   declination: null,
   mode: 'ext',
   compassOn: false,
@@ -344,6 +346,11 @@ async function enableCompass() {
     }
   }
 
+  // Both events: Chrome/Edge fire the absolute one, Firefox and WebKit the
+  // plain one. Whichever arrives is handled the same way.
+  if ('ondeviceorientationabsolute' in window) {
+    window.addEventListener('deviceorientationabsolute', onOrientation, true);
+  }
   window.addEventListener('deviceorientation', onOrientation, true);
   state.compassOn = true;
   setNote('');
@@ -352,24 +359,47 @@ async function enableCompass() {
   setTimeout(() => {
     if (state.heading === null) {
       setNote('No compass data arriving. Move the phone in a figure of eight '
-            + 'to calibrate, or set the PSA by hand in Settings.');
+            + 'to calibrate, or type a PSA in Settings.');
     }
   }, 3000);
 
   render();
 }
 
+/**
+ * Heading, from whichever of three mutually incompatible mechanisms exists:
+ *
+ *   webkitCompassHeading   WebKit only (Safari, and Firefox/Chrome on iOS,
+ *                          which are WKWebView underneath). Magnetic north.
+ *   deviceorientationabsolute  Chrome/Edge on Android. Not in Firefox.
+ *   deviceorientation alpha    Firefox on Android reports alpha in the Earth's
+ *                          frame, so it is usable — but `absolute` is not
+ *                          reliably set, and a relative alpha is worthless for
+ *                          this rule, so the source is recorded and shown.
+ *
+ * Every device heading is treated as magnetic and requires a declination. A
+ * manually entered PSA is treated as true and bypasses it.
+ */
 function onOrientation(ev) {
-  // iOS: webkitCompassHeading is degrees from MAGNETIC north.
-  // Others: alpha is counter-clockwise from an arbitrary or true-north origin.
   let h = null;
+  let source = null;
+
   if (typeof ev.webkitCompassHeading === 'number') {
     h = ev.webkitCompassHeading;
     state.accuracy = ev.webkitCompassAccuracy;
+    source = 'device compass';
   } else if (typeof ev.alpha === 'number') {
-    h = ev.absolute ? mod360(360 - ev.alpha) : null;
+    h = mod360(360 - ev.alpha);
+    source = (ev.absolute || ev.type === 'deviceorientationabsolute')
+      ? 'device compass'
+      : 'uncalibrated';
   }
-  if (h !== null) { state.heading = mod360(h); render(); }
+
+  if (h !== null) {
+    state.heading = mod360(h);
+    state.headingSource = source;
+    render();
+  }
 }
 
 function locate() {
@@ -397,11 +427,27 @@ function locate() {
 
 function setNote(text) { $('note').textContent = text; }
 
+/**
+ * The PSA actually used, in TRUE degrees.
+ * Precedence: typed by hand > locked > live device heading.
+ * A typed PSA is taken as true north already, so no declination is applied —
+ * that is the path that works in any browser, compass or not.
+ */
 function currentPsa() {
+  if (state.manualPsa !== null) return state.manualPsa;
   if (state.psaLocked && state.psa !== null) return state.psa;
   if (state.heading === null) return null;
   if (state.declination === null) return null;
   return mod360(state.heading + state.declination);
+}
+
+function psaSourceLabel() {
+  if (state.manualPsa !== null) return 'typed, true north';
+  if (state.psaLocked) return 'locked';
+  if (state.heading === null) return 'no heading';
+  return state.headingSource === 'uncalibrated'
+    ? 'device, UNCALIBRATED — verify or type it'
+    : 'device compass + declination';
 }
 
 function render() {
@@ -419,15 +465,19 @@ function render() {
   $('enable').hidden = state.compassOn;
 
   $('psaReadout').textContent = [
-    state.heading === null ? 'Heading —' : `Heading ${state.heading.toFixed(0)}° magnetic`,
+    state.heading === null ? 'Heading —' : `Heading ${state.heading.toFixed(0)}°`,
     psa === null ? 'PSA —' : `PSA ${psa.toFixed(0)}° true`,
-    state.psaLocked ? 'locked' : 'following device',
+    psaSourceLabel(),
   ].join(' · ');
 
   const missing = [];
   if (state.lat === null || state.lon === null) missing.push('a location');
-  if (state.declination === null) missing.push('a declination');
-  if (psa === null && state.declination !== null) missing.push('a compass heading');
+  if (psa === null) {
+    // A typed PSA needs no declination, so only ask for what is actually
+    // blocking: the heading path needs both, the typed path needs neither.
+    if (state.heading === null) missing.push('a PSA (compass or typed)');
+    else if (state.declination === null) missing.push('a declination');
+  }
 
   const sun = (state.lat !== null && state.lon !== null)
     ? solarPosition(state.lat, state.lon, state.tz, y, mo, d, h, mi)
@@ -507,6 +557,11 @@ function init() {
   $('dec').addEventListener('input', (e) => {
     const v = parseFloat(e.target.value);
     state.declination = Number.isFinite(v) ? v : null;
+    render();
+  });
+  $('psaInput').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    state.manualPsa = Number.isFinite(v) ? mod360(v) : null;
     render();
   });
   for (const key of ['lat', 'lon', 'tz']) {
