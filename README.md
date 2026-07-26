@@ -79,7 +79,7 @@ where the camera will point and read the verdict. Artemis is not in the loop.
 
 - Verdict in one word: `OK` / `SHIFT to HH:MM` / `REPLAN` / `SUN DOWN`
 - A sun chart underneath it — centre is overhead, rim is the horizon. The green
-  wedge is the acceptable ±100° around your PSA, the red arc outside it is
+  wedge is the acceptable ±45° around your PSA, the red arc outside it is
   where the sun falls behind the camera, the white spoke is where the camera
   looks, and the dotted trail is the sun's path across the day. Sun dot inside
   the green = back/side-lit.
@@ -121,7 +121,8 @@ app tries all of them:
 Firefox on Android reports `alpha` in the Earth's frame, so it is usable, but
 it does not set the `absolute` flag dependably and does not implement
 `deviceorientationabsolute` at all. A *relative* alpha is worthless against a
-±100° window, so when the app cannot confirm the heading is absolute it labels
+±45° window — tighter than before, so an uncalibrated heading matters more —
+so when the app cannot confirm the heading is absolute it labels
 the PSA **UNCALIBRATED** rather than quietly trusting it. Check it against a
 known bearing, or type the PSA.
 
