@@ -8,6 +8,11 @@
 
 'use strict';
 
+// Stamped with the commit SHA by .github/workflows/pages.yml; stays literal on
+// a branch-mode deploy, which is what "dev" in the footer means. Shown in the
+// UI so which build is on screen is never a guess.
+const BUILD = '__BUILD__';
+
 const WINDOW_EXT = 100;
 const WINDOW_ROAD = 20;
 
@@ -513,8 +518,23 @@ function init() {
   }
   $('mode').addEventListener('change', (e) => { state.mode = e.target.value; render(); });
 
+  const stamped = !BUILD.startsWith('__');
+  $('build').textContent = stamped ? `build ${BUILD.slice(0, 7)}` : 'dev build';
+
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const sw = reg.installing;
+        if (!sw) return;
+        sw.addEventListener('statechange', () => {
+          // A new build is ready and an old worker is still serving pages.
+          if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+            setNote('New version installed — reopen the app to use it.');
+          }
+        });
+      });
+      reg.update().catch(() => {});
+    }).catch(() => {});
   }
   render();
 }

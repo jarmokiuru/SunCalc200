@@ -40,6 +40,11 @@ jobs:
       - name: Check the JavaScript solar model still matches the Python
         run: python3 -m unittest tests.test_js_port -v
 
+      - name: Stamp the build SHA into the app and service worker
+        run: |
+          sed -i "s/__BUILD__/${GITHUB_SHA}/" web/app.js web/sw.js
+          grep -c "${GITHUB_SHA}" web/app.js web/sw.js
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

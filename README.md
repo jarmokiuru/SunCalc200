@@ -120,7 +120,25 @@ Settings → Pages → Build and deployment → Source → GitHub Actions
 After that every push touching `web/` redeploys, and the app lives at
 **https://jarmokiuru.github.io/SunCalc200/**. The workflow re-runs the
 Python/JavaScript cross-check first, so a drifted port fails the deploy rather
-than shipping.
+than shipping, and stamps the commit SHA into the footer so which build is on
+screen is never a guess.
+
+**Until that setting is flipped**, Pages stays in branch mode: Jekyll renders
+this README at `/` and the app sits one level down at
+`https://jarmokiuru.github.io/SunCalc200/web/`. That URL works and serves the
+current build — it is just not the one you want to hand to anyone.
+
+### Getting an update onto the phone
+
+The service worker is **network-first with `cache: 'no-store'`**, so an online
+reload always takes the newly deployed files and only falls back to the cache
+when there is no signal. An earlier version was cache-first with a fixed cache
+name, which pinned the app to whatever it first downloaded — if you are staring
+at a stale build from before this fix, that is why.
+
+Clearing a stuck install: delete the home-screen icon, then Settings → Safari →
+Advanced → Website Data → remove `github.io`, then reload and re-add. Once the
+fixed worker is in place, a plain reload is enough.
 
 Then open it on the phone and use **Add to Home Screen**. On iOS the compass
 needs a tap to grant permission — that is the "Enable compass" button.
