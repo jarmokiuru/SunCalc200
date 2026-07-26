@@ -248,12 +248,16 @@ def scan_for_crossings(lat, lon, tz, year, month, day, hour, minute, psa, window
 
     before = None
     t = ref
-    prev_status = ref_status
     for _ in range(int(span_hours * 60 / step_minutes)):
         t = t - timedelta(minutes=step_minutes)
         s = status_at(t)
         if s != ref_status:
-            before = (t + timedelta(minutes=step_minutes), ref_status if s != ref_status else s)
+            # Return the crossing minute itself, in its own status -- the same
+            # convention the forward scan uses. Returning t + one step gave the
+            # first minute of the OLD status instead, so a FAIL at 16:00 was
+            # answered with "shift to 14:16" when 14:16 also fails and 14:15
+            # is the last minute that passes.
+            before = (t, s)
             break
 
     after = None
@@ -354,7 +358,9 @@ def main():
             if lit and after:
                 print(f"Hard end-time (blackout begins): {after[0].strftime('%Y-%m-%d %H:%M')}")
             elif not lit and before:
-                print(f"Blackout began at: {before[0].strftime('%Y-%m-%d %H:%M')}")
+                # before[0] is the last minute with direct light, not the first
+                # dark one -- phrase it that way rather than shifting the value.
+                print(f"Last direct light at: {before[0].strftime('%Y-%m-%d %H:%M')}")
         return
 
     # ext / road modes: standard pass/fail
