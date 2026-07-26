@@ -7,7 +7,7 @@ Two jobs:
      Artemis banner, so when EXIF is gone it can only come from here.
   2. Override a compass reading you do not trust. The EXIF heading is a
      default, not gospel -- nearby metal skews the phone compass, and at the
-     edge of a +/-100 window that flips a verdict.
+     edge of a +/-45 window that flips a verdict.
 
 Format is plain JSON so it can live in the production folder and be edited by
 someone who is not going to open a Python file:
